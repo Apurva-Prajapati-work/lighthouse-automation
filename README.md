@@ -14,7 +14,18 @@ See [PHASES.md](./PHASES.md) for the incremental delivery plan.
 ```bash
 npm install
 cp .env.example .env
+npx playwright install chromium
 ```
+
+The `playwright install` step downloads Playwright's Chromium build (one-time). This is separate from a system Chrome install.
+
+## Verify Playwright
+
+```bash
+npm run verify:browser
+```
+
+Expected output includes a successful Chromium launch message and exits with code `0`.
 
 ## Development
 
@@ -68,6 +79,7 @@ npm run lint
 | `PORT` | `3000` | HTTP server port |
 | `REPORTS_DIR` | `./reports` | Directory for Lighthouse reports (created at startup if missing) |
 | `LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
+| `HEADLESS` | `true` | Run Chromium headless (`false` for headed debugging) |
 
 Copy `.env.example` to `.env` and adjust as needed.
 
@@ -79,7 +91,7 @@ src/
   server.ts           Server entry point
   config/             Environment configuration
   routes/             HTTP route handlers
-  services/           Business logic (later phases)
+  services/           Business logic (browser, lighthouse, audit)
   types/              TypeScript types
   utils/              Shared utilities
 reports/              Generated audit reports (gitignored)
@@ -87,4 +99,4 @@ reports/              Generated audit reports (gitignored)
 
 ## Current status
 
-**Phase 1** — Project setup (Express skeleton, health endpoint, env config)
+**Phase 2** — Playwright browser manager and verify CLI
