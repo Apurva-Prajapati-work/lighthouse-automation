@@ -7,7 +7,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "verify:browser": "tsx src/scripts/verify-browser.ts"
   },
   "keywords": [
     "lighthouse",
@@ -22,7 +23,8 @@
   },
   "dependencies": {
     "dotenv": "^17.4.2",
-    "express": "^5.2.1"
+    "express": "^5.2.1",
+    "playwright": "^1.61.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
