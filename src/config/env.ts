@@ -12,6 +12,7 @@ export interface EnvConfig {
   port: number;
   reportsDir: string;
   logLevel: LogLevel;
+  headless: boolean;
 }
 
 function parsePort(value: string | undefined, fallback: number): number {
@@ -34,6 +35,20 @@ function parseLogLevel(value: string | undefined): LogLevel {
   return normalized as LogLevel;
 }
 
+function parseHeadless(value: string | undefined): boolean {
+  const normalized = (value ?? "true").toLowerCase();
+
+  if (["false", "0", "no"].includes(normalized)) {
+    return false;
+  }
+
+  if (["true", "1", "yes"].includes(normalized)) {
+    return true;
+  }
+
+  throw new Error(`Invalid HEADLESS: ${value}. Must be true/false, 1/0, or yes/no.`);
+}
+
 function resolveReportsDir(value: string | undefined): string {
   const reportsDir = path.resolve(process.cwd(), value ?? "./reports");
 
@@ -49,5 +64,6 @@ export function loadEnvConfig(): EnvConfig {
     port: parsePort(process.env.PORT, 3000),
     reportsDir: resolveReportsDir(process.env.REPORTS_DIR),
     logLevel: parseLogLevel(process.env.LOG_LEVEL),
+    headless: parseHeadless(process.env.HEADLESS),
   };
 }
