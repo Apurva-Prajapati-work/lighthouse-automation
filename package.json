@@ -8,7 +8,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "lint": "eslint src",
-    "verify:browser": "tsx src/scripts/verify-browser.ts"
+    "verify:browser": "tsx src/scripts/verify-browser.ts",
+    "audit:url": "tsx src/scripts/audit-url.ts"
   },
   "keywords": [
     "lighthouse",
@@ -22,8 +23,10 @@
     "node": ">=18"
   },
   "dependencies": {
+    "chrome-launcher": "^1.2.1",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "lighthouse": "^13.4.0",
     "playwright": "^1.61.1"
   },
   "devDependencies": {

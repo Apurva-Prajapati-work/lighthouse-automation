@@ -27,6 +27,22 @@ npm run verify:browser
 
 Expected output includes a successful Chromium launch message and exits with code `0`.
 
+## Audit a single URL
+
+Run a Lighthouse audit against one URL (requires network access):
+
+```bash
+npm run audit:url -- https://example.com
+```
+
+Or set a default test URL in `.env`:
+
+```env
+AUDIT_TEST_URL=https://example.com
+```
+
+Reports are written to `reports/manual-<timestamp>/` as paired `.html` and `.json` files.
+
 ## Development
 
 Start the dev server with hot reload:
@@ -80,8 +96,12 @@ npm run lint
 | `REPORTS_DIR` | `./reports` | Directory for Lighthouse reports (created at startup if missing) |
 | `LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
 | `HEADLESS` | `true` | Run Chromium headless (`false` for headed debugging) |
+| `CDP_PORT` | `9222` | Chrome DevTools Protocol port for Lighthouse |
+| `AUDIT_TEST_URL` | — | Default URL for `npm run audit:url` when no CLI argument is passed |
 
 Copy `.env.example` to `.env` and adjust as needed.
+
+If Lighthouse fails to connect over CDP, re-run `npx playwright install chromium` to align the Playwright Chromium build with your environment.
 
 ## Project structure
 
@@ -99,4 +119,4 @@ reports/              Generated audit reports (gitignored)
 
 ## Current status
 
-**Phase 2** — Playwright browser manager and verify CLI
+**Phase 3** — Lighthouse integration with Playwright CDP (single-URL audit CLI)

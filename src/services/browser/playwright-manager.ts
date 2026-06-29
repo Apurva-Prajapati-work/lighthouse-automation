@@ -9,9 +9,12 @@ export async function launchBrowser(): Promise<Browser> {
     return browser;
   }
 
-  const { headless } = loadEnvConfig();
+  const { headless, cdpPort } = loadEnvConfig();
 
-  browser = await chromium.launch({ headless });
+  browser = await chromium.launch({
+    headless,
+    args: [`--remote-debugging-port=${cdpPort}`],
+  });
 
   return browser;
 }
@@ -22,6 +25,10 @@ export function getBrowser(): Browser {
   }
 
   return browser;
+}
+
+export function getCdpPort(): number {
+  return loadEnvConfig().cdpPort;
 }
 
 export async function createContext(
