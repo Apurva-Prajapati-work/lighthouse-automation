@@ -14,6 +14,7 @@ Incremental build plan for the Lighthouse auditing platform. Each phase maps to 
 - [Phase 1 — Project Setup](#phase-1--project-setup)
 - [Phase 2 — Playwright Setup](#phase-2--playwright-setup)
 - [Phase 3 — Lighthouse Setup](#phase-3--lighthouse-setup)
+- [Phase 3.5 — Class Refactor and Design Patterns](#phase-35--class-refactor-and-design-patterns)
 - [Phase 4 — Sitemap Fetch and Parse](#phase-4--sitemap-fetch-and-parse)
 - [Phase 5 — Audit Pipeline and Report Storage](#phase-5--audit-pipeline-and-report-storage)
 - [Phase 6 — Express API](#phase-6--express-api)
@@ -29,7 +30,8 @@ Incremental build plan for the Lighthouse auditing platform. Each phase maps to 
 flowchart LR
   P1[Phase1_ProjectSetup] --> P2[Phase2_Playwright]
   P2 --> P3[Phase3_Lighthouse]
-  P3 --> P4[Phase4_Sitemap]
+  P3 --> P35[Phase3_5_ClassRefactor]
+  P35 --> P4[Phase4_Sitemap]
   P4 --> P5[Phase5_Pipeline]
   P5 --> P6[Phase6_ExpressAPI]
   P6 --> P7[Phase7_Resilience]
@@ -70,10 +72,45 @@ flowchart TD
 - Async `POST /audit` introduced in Phase 6 (pipeline must exist first)
 - Desktop Lighthouse profile only until Phase 9+
 - Reports stored on local filesystem; no database until Phase 9+
+- **Phases 1–3** were implemented with functional modules (acceptable for bootstrap)
+- **From Phase 3.5 onward**, all new and refactored code uses **classes and design patterns** (see [Design patterns convention](#design-patterns-convention))
 
 ---
 
 ## Conventions
+
+### Design patterns convention
+
+**Phases 4–8 and all future work must use class-based services and established design patterns.** No new free-function service modules.
+
+| Pattern | Use for | Example class |
+|---------|---------|----------------|
+| **Singleton** | One shared browser per process (until Phase 7 per-worker instances) | `BrowserManager` |
+| **Dependency Injection** | Pass dependencies via constructor; avoid direct singleton imports in services | `LighthouseAuditor(browserManager)` |
+| **Single Responsibility** | One class, one reason to change | `ReportWriter`, `SitemapParser` |
+| **Facade** | Coordinate multiple services behind one API | `SitemapService`, `AuditOrchestrator` |
+| **Strategy** | Swappable algorithms (filters, retry, device profiles) | `UrlFilterStrategy`, `RetryPolicy` |
+| **Repository** | Abstract report/run persistence | `FileSystemAuditRunRepository` |
+| **Factory** | Wire dependencies in one place | `ServiceFactory` |
+| **Template Method** | Shared audit lifecycle with overridable steps | `AuditTaskRunner` (Phase 7) |
+| **Command** | Represent async audit jobs | `StartAuditCommand` (Phase 6) |
+
+**Folder rules (Phase 3.5+):**
+
+```text
+src/
+  config/           EnvConfig (class or typed config loader)
+  core/
+    interfaces/     IAuditRunRepository, UrlFilterStrategy, ...
+  services/         Class per domain service
+  factories/        ServiceFactory — composition root
+  controllers/      Thin Express handlers (Phase 6+)
+  scripts/          Thin entrypoints only — no business logic
+```
+
+**Scripts and routes** parse input and delegate to classes. Business logic lives in `services/`, not in `scripts/` or `routes/`.
+
+Phase 3.5 refactors Phases 1–3 into this model before Phase 4 starts.
 
 ### Branch naming
 
@@ -81,7 +118,7 @@ flowchart TD
 phase-<N>-<short-name>
 ```
 
-Examples: `phase-1-project-setup`, `phase-3-lighthouse-setup`
+Examples: `phase-1-project-setup`, `phase-3-lighthouse-setup`, `phase-3-5-class-refactor`
 
 ### PR naming
 
@@ -106,7 +143,8 @@ Example: `[Phase 3] Integrate Lighthouse with Playwright CDP`
 | 1 | Foundation | Greenfield bootstrap |
 | 2 | Small | Single isolated module |
 | 3 | Medium | Lighthouse + CDP integration |
-| 4 | Medium | Sitemap parsing (parallelizable in dev, sequential in merge) |
+| 3.5 | Medium | Refactor Phases 1–3 to classes and patterns |
+| 4 | Medium | Sitemap parsing (class-based `SitemapService`) |
 | 5 | **Large** | First full pipeline integration |
 | 6 | Medium | HTTP layer over existing pipeline |
 | 7 | Medium | Concurrency and retry layer |
@@ -124,6 +162,9 @@ Example: `[Phase 3] Integrate Lighthouse with Playwright CDP`
 | #4 | 2 | `feat: add CLI script to verify browser launch` |
 | #5 | 3 | `feat: integrate Lighthouse with Playwright CDP` |
 | #6 | 3 | `feat: generate HTML and JSON reports for single URL` |
+| #23 | 3.5 | `refactor: BrowserManager class with Singleton pattern` |
+| #24 | 3.5 | `refactor: LighthouseAuditor and ReportWriter classes` |
+| #25 | 3.5 | `refactor: ServiceFactory and thin CLI scripts` |
 | #7 | 4 | `feat: fetch and parse sitemap.xml` |
 | #8 | 4 | `feat: support nested sitemap indexes and URL filtering` |
 | #9 | 5 | `feat: audit orchestrator for multi-URL runs` |
@@ -152,6 +193,8 @@ Every phase PR must satisfy all of the following before merge:
 - [ ] README updated if the phase adds new commands or env vars
 - [ ] No secrets committed; `.env` remains gitignored
 - [ ] Phase status updated in this file to `done`
+- [ ] **Phases 4+:** new services implemented as classes with DI via `ServiceFactory` (no new free-function service modules)
+- [ ] **Phases 4+:** scripts and routes remain thin delegates
 
 ---
 
@@ -488,13 +531,196 @@ Lighthouse and Playwright Chromium version compatibility — pin versions in `pa
 
 ---
 
+## Phase 3.5 — Class Refactor and Design Patterns
+
+| Field | Value |
+|-------|-------|
+| **Status** | `planned` |
+| **Size** | Medium |
+| **Depends on** | Phase 3 |
+| **Branch** | `phase-3-5-class-refactor` |
+| **PR** | `[Phase 3.5] Refactor to classes and design patterns` |
+
+### Objective
+
+Refactor all Phase 1–3 code from functional modules into **class-based services** with **dependency injection** and a **ServiceFactory** composition root. Establish the architecture contract for Phases 4–8: **design patterns only, no new free-function service modules**.
+
+This phase is **refactor-only** — no new features. External behavior (health check, `verify:browser`, `audit:url`) must remain identical.
+
+### In scope
+
+- Replace module-singleton `playwright-manager.ts` with `BrowserManager` class (**Singleton**)
+- Replace `lighthouse-runner.ts` / `report-writer.ts` with `LighthouseAuditor` and `ReportWriter` classes (**SRP**, **DI**)
+- Add `LighthouseResultMapper` for LHR → `LighthouseResult` parsing (optional helper class or private methods)
+- Add `ServiceFactory` to wire `EnvConfig`, `BrowserManager`, `LighthouseAuditor`, `ReportWriter` (**Factory**)
+- Thin `src/scripts/verify-browser.ts` and `src/scripts/audit-url.ts` — delegate to factory only
+- Add `src/core/interfaces/` for contracts used in later phases (e.g. `IReportWriter`)
+- Update `src/server.ts` to use `ServiceFactory` / `BrowserManager` for shutdown
+- Document class architecture in README
+
+### Out of scope
+
+- Sitemap, batch audits, Express audit routes
+- Strategy/Repository patterns beyond interfaces stubbed for Phase 4+
+- Changing audit output format or Lighthouse options
+
+### Refactor map
+
+| Current (functional) | Target (class) | Pattern |
+|----------------------|------------------|---------|
+| `playwright-manager.ts` exports | `BrowserManager` | Singleton |
+| `lighthouse-runner.ts` | `LighthouseAuditor` | SRP + DI |
+| `report-writer.ts` | `ReportWriter` | SRP |
+| `loadEnvConfig()` | `EnvConfig` loader (class or typed module) | Config |
+| Script inline logic | `ServiceFactory` | Factory |
+| — | `src/core/interfaces/IReportWriter.ts` | Interface segregation |
+
+### Target folder layout (after Phase 3.5)
+
+```text
+src/
+  config/
+    env.ts                    # loadEnvConfig() → EnvConfig (unchanged API ok)
+  core/
+    interfaces/
+      IReportWriter.ts
+      IBrowserManager.ts      # optional — aids testing
+  factories/
+    ServiceFactory.ts
+  services/
+    browser/
+      BrowserManager.ts
+      index.ts
+    lighthouse/
+      LighthouseAuditor.ts
+      LighthouseResultMapper.ts
+      ReportWriter.ts
+      index.ts
+  scripts/
+    verify-browser.ts         # thin
+    audit-url.ts              # thin
+```
+
+Remove deprecated functional files (`playwright-manager.ts`, `lighthouse-runner.ts`, `report-writer.ts`) after class equivalents exist.
+
+### Architecture (Phase 3.5)
+
+```mermaid
+flowchart TD
+  scripts[CLI_scripts] --> factory[ServiceFactory]
+  server[server.ts] --> factory
+  factory --> browser[BrowserManager]
+  factory --> auditor[LighthouseAuditor]
+  factory --> writer[ReportWriter]
+  auditor --> browser
+  writer --> disk[reports_directory]
+```
+
+---
+
+### Issue #23 — `refactor: BrowserManager class with Singleton pattern`
+
+**Labels:** `phase-3.5`, `refactor`
+
+```markdown
+## Summary
+
+Replace functional `playwright-manager.ts` with a `BrowserManager` class encapsulating browser lifecycle and CDP port.
+
+## Acceptance Criteria
+
+- [ ] `BrowserManager` class in `src/services/browser/BrowserManager.ts`
+- [ ] Methods: `launch()`, `getBrowser()`, `getCdpPort()`, `createContext(options?)`, `close()`
+- [ ] Constructor accepts `EnvConfig` (headless, cdpPort) — no direct `loadEnvConfig()` inside methods
+- [ ] `ServiceFactory` exposes a single shared `BrowserManager` instance (Singleton per process)
+- [ ] `src/server.ts` shutdown calls `browserManager.close()`
+- [ ] `npm run verify:browser` still passes
+- [ ] Old `playwright-manager.ts` removed; `index.ts` exports class and factory getter
+
+## Notes
+
+- Depends on Phase 3 merged
+- Do not add concurrency/multi-browser yet — Phase 7
+```
+
+---
+
+### Issue #24 — `refactor: LighthouseAuditor and ReportWriter classes`
+
+**Labels:** `phase-3.5`, `refactor`
+
+```markdown
+## Summary
+
+Replace `lighthouse-runner.ts` and `report-writer.ts` with class-based `LighthouseAuditor` and `ReportWriter`.
+
+## Acceptance Criteria
+
+- [ ] `LighthouseAuditor` constructor receives `BrowserManager` via DI
+- [ ] `LighthouseAuditor.audit(url: string): Promise<LighthouseResult>` — same behavior as `runLighthouseAudit()`
+- [ ] `ReportWriter.writeReports(outputDir, result): Promise<WrittenAuditReports>` — same HTML/JSON output
+- [ ] Score and vitals extraction moved to `LighthouseResultMapper` (class or dedicated module)
+- [ ] `src/core/interfaces/IReportWriter.ts` defines write contract
+- [ ] `npm run audit:url -- https://example.com` produces identical report structure
+- [ ] Old runner/writer files removed
+
+## Notes
+
+- Depends on #23
+```
+
+---
+
+### Issue #25 — `refactor: ServiceFactory and thin CLI scripts`
+
+**Labels:** `phase-3.5`, `refactor`
+
+```markdown
+## Summary
+
+Add `ServiceFactory` as composition root and reduce CLI scripts to thin entrypoints.
+
+## Acceptance Criteria
+
+- [ ] `src/factories/ServiceFactory.ts` wires `EnvConfig`, `BrowserManager`, `LighthouseAuditor`, `ReportWriter`
+- [ ] `verify-browser.ts` only: create factory → launch → verify → close
+- [ ] `audit-url.ts` only: parse URL → factory → audit → write reports → close
+- [ ] No business logic in scripts (no score extraction, no Lighthouse calls in scripts)
+- [ ] README documents class architecture and design pattern conventions
+- [ ] `npm run build`, `npm run lint`, `npm run verify:browser`, `npm run audit:url` all pass
+
+## Notes
+
+- Depends on #24
+- Phases 4+ must use `ServiceFactory` or extend it — no standalone functional services
+```
+
+---
+
+### Evaluation checklist (PR merge gate)
+
+- [ ] `npm run build` — zero TypeScript errors
+- [ ] `npm run lint` — passes
+- [ ] `npm run verify:browser` — exits `0`
+- [ ] `npm run audit:url -- https://example.com` — same report output as pre-refactor
+- [ ] No functional service modules remain for browser/lighthouse (classes only)
+- [ ] `ServiceFactory` exists and is used by all scripts
+- [ ] `src/core/interfaces/` contains at least `IReportWriter`
+- [ ] README documents design pattern rules for Phases 4+
+
+### Risk notes
+
+Refactor-only PR — keep commits focused; run full regression after each issue. Avoid mixing Phase 4 sitemap work into this PR.
+
+---
+
 ## Phase 4 — Sitemap Fetch and Parse
 
 | Field | Value |
 |-------|-------|
 | **Status** | `planned` |
 | **Size** | Medium |
-| **Depends on** | Phase 1 (merge after Phase 3 for linear history) |
+| **Depends on** | Phase 3.5 |
 | **Branch** | `phase-4-sitemap-parser` |
 | **PR** | `[Phase 4] Sitemap fetch, parse, and URL filtering` |
 
@@ -502,13 +728,15 @@ Lighthouse and Playwright Chromium version compatibility — pin versions in `pa
 
 Discover page URLs from sitemap XML, including nested sitemap indexes, with optional filtering and page caps.
 
+**Architecture requirement:** Implement as classes only — `SitemapFetcher`, `SitemapParser`, `SitemapService` (Facade), `UrlFilterStrategy` (Strategy). Wire via `ServiceFactory`. No free-function service modules.
+
 ### In scope
 
-- HTTP fetch with timeout
-- xml2js parsing
-- Recursive sitemap index resolution
-- URL deduplication, include/exclude filters, `MAX_PAGES` cap
-- CLI: `npm run parse:sitemap -- <url>`
+- `SitemapFetcher` class — HTTP fetch with timeout
+- `SitemapParser` class — xml2js parsing
+- `UrlFilterStrategy` interface + `GlobUrlFilter`, `MaxPagesFilter` implementations
+- `SitemapService` class (Facade) — orchestrates fetch, parse, filter, dedupe
+- CLI: `npm run parse:sitemap -- <url>` — thin script delegating to `ServiceFactory`
 
 ### Out of scope
 
@@ -516,9 +744,10 @@ Running Lighthouse on discovered URLs
 
 ### Key files
 
-- `src/services/sitemap/sitemap-fetcher.ts`
-- `src/services/sitemap/sitemap-parser.ts`
-- `src/services/sitemap/url-filter.ts`
+- `src/services/sitemap/SitemapFetcher.ts`
+- `src/services/sitemap/SitemapParser.ts`
+- `src/services/sitemap/SitemapService.ts`
+- `src/services/sitemap/strategies/UrlFilterStrategy.ts`
 - `src/scripts/parse-sitemap.ts`
 - `tests/fixtures/sitemap-index.xml`, `tests/fixtures/sitemap-urlset.xml`
 
@@ -536,17 +765,18 @@ Fetch a sitemap XML URL and parse it into a list of page URLs.
 ## Acceptance Criteria
 
 - [ ] `xml2js` installed
-- [ ] `sitemap-fetcher.ts` downloads sitemap XML via HTTP with configurable timeout (default 30s)
-- [ ] `sitemap-parser.ts` parses standard `<urlset>` sitemaps and extracts `<loc>` values
+- [ ] `SitemapFetcher` class downloads sitemap XML via HTTP with configurable timeout (default 30s)
+- [ ] `SitemapParser` class parses standard `<urlset>` sitemaps and extracts `<loc>` values
 - [ ] Returns `string[]` of absolute URLs
 - [ ] Handles fetch errors (404, timeout, invalid XML) with clear errors
-- [ ] `src/scripts/parse-sitemap.ts` CLI prints URL count and first 10 URLs
+- [ ] `src/scripts/parse-sitemap.ts` CLI prints URL count and first 10 URLs (thin — delegates to `ServiceFactory`)
 - [ ] Fixture test: `tests/fixtures/sitemap-urlset.xml` parses to expected URLs
 
 ## Notes
 
-- Depends on Phase 1
+- Depends on Phase 3.5
 - Does not handle sitemap indexes yet — Issue #8
+- Must be class-based; wire through `ServiceFactory`
 ```
 
 ---
@@ -565,7 +795,8 @@ Support nested sitemap indexes, URL filtering, deduplication, and page caps.
 - [ ] Parser detects `<sitemapindex>` and recursively fetches child sitemaps
 - [ ] Circular references are guarded against (visited set)
 - [ ] Duplicate URLs are deduplicated
-- [ ] `url-filter.ts` supports optional include/exclude glob patterns
+- [ ] `UrlFilterStrategy` interface with `GlobUrlFilter` and `MaxPagesFilter` implementations
+- [ ] `SitemapService` class (Facade) orchestrates fetch, parse, filter, dedupe
 - [ ] `MAX_PAGES` env var caps total URLs (default 100); logs warning when truncated
 - [ ] Fixture test: `tests/fixtures/sitemap-index.xml` resolves nested sitemaps
 - [ ] CLI accepts `--max-pages`, `--include`, `--exclude` flags
@@ -597,7 +828,7 @@ Large sitemap indexes can be slow — `MAX_PAGES` default of 100 protects local 
 |-------|-------|
 | **Status** | `planned` |
 | **Size** | **Large** |
-| **Depends on** | Phases 3 + 4 |
+| **Depends on** | Phases 3.5 + 4 |
 | **Branch** | `phase-5-audit-pipeline` |
 | **PR** | `[Phase 5] Multi-URL audit orchestrator and summary generation` |
 
@@ -605,14 +836,15 @@ Large sitemap indexes can be slow — `MAX_PAGES` default of 100 protects local 
 
 Connect sitemap URL discovery to sequential Lighthouse audits, structured run folders, and aggregate `summary.json`. Largest integration phase.
 
+**Architecture requirement:** `AuditOrchestrator` (Facade), `SummaryBuilder`, `FileSystemAuditRunRepository` (Repository). Injected via `ServiceFactory`. CLI script is thin.
+
 ### In scope
 
-- Audit orchestrator (sitemap or explicit URL list input)
-- Run ID generation
-- Per-page slug filenames, HTML + JSON per page
-- Per-page success/failure tracking
-- `summary.json` with averages
-- CLI: `npm run audit -- --sitemap=<url>`
+- `AuditOrchestrator` class — sitemap or explicit URL list input
+- `SummaryBuilder` class — aggregate averages
+- `FileSystemAuditRunRepository` class — `meta.json`, `summary.json`, report paths
+- Run ID generation, per-page slug filenames, success/failure tracking
+- CLI: `npm run audit -- --sitemap=<url>` — thin script
 
 ### Out of scope
 
@@ -620,8 +852,10 @@ HTTP API, concurrency, retries
 
 ### Key files
 
-- `src/services/audit/audit-orchestrator.ts`
-- `src/services/audit/summary-builder.ts`
+- `src/services/audit/AuditOrchestrator.ts`
+- `src/services/audit/SummaryBuilder.ts`
+- `src/repositories/FileSystemAuditRunRepository.ts`
+- `src/core/interfaces/IAuditRunRepository.ts`
 - `src/utils/url-slug.ts`
 - `src/scripts/run-audit.ts`
 - `src/types/audit.ts`
@@ -759,12 +993,13 @@ Long runtimes on large sitemaps — use `MAX_PAGES` for testing. Full concurrenc
 
 Expose the audit pipeline over HTTP with async job execution and report browsing.
 
+**Architecture requirement:** `AuditController` (thin HTTP layer), `RunRegistry` class, `StartAuditCommand` (Command). Controllers delegate to `AuditOrchestrator` via `ServiceFactory` — no business logic in routes.
+
 ### In scope
 
-- `POST /audit` — start async run, return immediately
-- `GET /audit/:runId` — poll status and summary
+- `AuditController` class — `POST /audit`, `GET /audit/:runId`
+- `RunRegistry` class — in-memory run tracking + `meta.json` persistence
 - `GET /reports/:runId/*` — static HTML/JSON serving
-- In-memory run registry + `meta.json` persistence
 - Request validation
 
 ### Out of scope
@@ -773,8 +1008,9 @@ Concurrency tuning, retries, CI
 
 ### Key files
 
-- `src/routes/audit.ts`
-- `src/services/audit/run-registry.ts`
+- `src/controllers/AuditController.ts`
+- `src/routes/audit.ts` (wires controller to Express)
+- `src/services/audit/RunRegistry.ts`
 - `src/app.ts` (route registration, static middleware)
 
 ---
@@ -885,12 +1121,13 @@ Background jobs lost on server crash while `running` — acceptable for v1; docu
 
 Production-grade execution: parallel audits, retry with exponential backoff, configurable timeouts.
 
+**Architecture requirement:** `ConcurrencyPool` class, `RetryPolicy` (Strategy), `AuditTaskRunner` (Template Method). Per-worker `BrowserManager` instances in Phase 7.
+
 ### In scope
 
-- Concurrency pool (default 3, max 5)
-- Retry: 3 attempts, backoff 1s → 2s → 4s
-- Per-page timeout (default 120s), optional per-run timeout
-- Optional polite delay between same-host requests
+- `ConcurrencyPool` class (default 3, max 5)
+- `RetryPolicy` class / `IRetryPolicy` — 3 attempts, backoff 1s → 2s → 4s
+- `AuditTaskRunner` class — page timeout, run timeout, polite delay
 - Extend `POST /audit` body with `concurrency?`, `retries?`
 - Per-page attempt count in summary
 
@@ -900,10 +1137,10 @@ CI, alerts, dashboard
 
 ### Key files
 
-- `src/services/audit/concurrency-pool.ts`
-- `src/services/audit/retry.ts`
-- `src/config/env.ts` (new timeout/concurrency vars)
-- `src/services/audit/audit-orchestrator.ts` (integrate pool + retry)
+- `src/services/audit/ConcurrencyPool.ts`
+- `src/services/audit/RetryPolicy.ts`
+- `src/services/audit/AuditTaskRunner.ts`
+- `src/services/audit/AuditOrchestrator.ts` (integrate pool + retry)
 
 ---
 
@@ -1138,7 +1375,7 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 |------|-------------|
 | **Goal** | Audit login-required staging/production pages |
 | **Scope** | Playwright `storageState` save/load, login script CLI, per-request `storageStatePath` in `POST /audit`, session refresh |
-| **Issues (draft)** | #20 Playwright auth flow recorder, #21 storageState in audit orchestrator, #22 credential env vars |
+| **Issues (draft)** | #26 Playwright auth flow recorder, #27 storageState in audit orchestrator, #28 credential env vars |
 | **Depends on** | Phase 8 |
 
 ### Phase 10 — Device Profiles
@@ -1147,7 +1384,7 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 |------|-------------|
 | **Goal** | Desktop, mobile, and tablet Lighthouse profiles |
 | **Scope** | `formFactor` config per run, mobile emulation presets, separate reports per device (`homepage-mobile.html`) |
-| **Issues (draft)** | #23 Mobile Lighthouse preset, #24 Tablet viewport, #25 Multi-device orchestrator |
+| **Issues (draft)** | #29 Mobile Lighthouse preset, #30 Tablet viewport, #31 Multi-device orchestrator |
 | **Depends on** | Phase 8 |
 
 ### Phase 11 — Multi-Environment Support
@@ -1156,7 +1393,7 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 |------|-------------|
 | **Goal** | Named environment presets (dev, staging, production) |
 | **Scope** | `config/environments.json`, base URL overrides, per-env sitemap URLs, env-specific thresholds |
-| **Issues (draft)** | #26 Environment config schema, #27 POST /audit `environment` param |
+| **Issues (draft)** | #32 Environment config schema, #33 POST /audit `environment` param |
 | **Depends on** | Phase 8 |
 
 ### Phase 12 — Dashboard and History
@@ -1165,7 +1402,7 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 |------|-------------|
 | **Goal** | Web UI for historical runs, trends, and comparisons |
 | **Scope** | React dashboard, SQLite index for run metadata, run comparison view, score trend charts |
-| **Issues (draft)** | #28 SQLite run index, #29 Dashboard API routes, #30 Trend visualization |
+| **Issues (draft)** | #34 SQLite run index, #35 Dashboard API routes, #36 Trend visualization |
 | **Depends on** | Phase 8 |
 
 ### Phase 13 — Alerts and Notifications
@@ -1174,7 +1411,7 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 |------|-------------|
 | **Goal** | Notify team when scores drop below thresholds |
 | **Scope** | Slack webhook, email (SMTP), Microsoft Teams; per-run and per-page alerts; configurable channels |
-| **Issues (draft)** | #31 Slack notifier, #32 Email notifier, #33 Alert rules engine |
+| **Issues (draft)** | #37 Slack notifier, #38 Email notifier, #39 Alert rules engine |
 | **Depends on** | Phase 12 (recommended) or Phase 8 (minimal) |
 
 ---
@@ -1186,6 +1423,7 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 | 1 | Project Setup | `planned` | — |
 | 2 | Playwright Setup | `planned` | — |
 | 3 | Lighthouse Setup | `planned` | — |
+| 3.5 | Class Refactor and Design Patterns | `planned` | — |
 | 4 | Sitemap Fetch and Parse | `planned` | — |
 | 5 | Audit Pipeline | `planned` | — |
 | 6 | Express API | `planned` | — |
