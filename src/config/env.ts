@@ -13,6 +13,7 @@ export interface EnvConfig {
   reportsDir: string;
   logLevel: LogLevel;
   headless: boolean;
+  cdpPort: number;
 }
 
 function parsePort(value: string | undefined, fallback: number): number {
@@ -65,5 +66,6 @@ export function loadEnvConfig(): EnvConfig {
     reportsDir: resolveReportsDir(process.env.REPORTS_DIR),
     logLevel: parseLogLevel(process.env.LOG_LEVEL),
     headless: parseHeadless(process.env.HEADLESS),
+    cdpPort: parsePort(process.env.CDP_PORT, 9222),
   };
 }
