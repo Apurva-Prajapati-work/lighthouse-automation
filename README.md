@@ -103,6 +103,28 @@ Copy `.env.example` to `.env` and adjust as needed.
 
 If Lighthouse fails to connect over CDP, re-run `npx playwright install chromium` to align the Playwright Chromium build with your environment.
 
+## Architecture
+
+Class-based services wired through `ServiceFactory` (composition root). Scripts and routes delegate to the factory — no business logic in entrypoints.
+
+```text
+scripts/verify-browser.ts  ──┐
+scripts/audit-url.ts       ──┼──> ServiceFactory
+server.ts                  ──┘         │
+                                       ├── BrowserManager      (Singleton)
+                                       ├── LighthouseAuditor   (DI)
+                                       └── ReportWriter        (SRP)
+```
+
+| Pattern | Used in |
+|---------|---------|
+| **Singleton** | One `BrowserManager` per `ServiceFactory` instance |
+| **Dependency Injection** | `LighthouseAuditor` receives `IBrowserManager` via constructor |
+| **Factory** | `ServiceFactory` wires all services |
+| **SRP** | `ReportWriter`, `LighthouseResultMapper` — single responsibility each |
+
+**Convention (Phases 4+):** All new services must be classes. Extend `ServiceFactory` — do not add free-function service modules.
+
 ## Project structure
 
 ```text
@@ -110,13 +132,16 @@ src/
   app.ts              Express application
   server.ts           Server entry point
   config/             Environment configuration
+  core/interfaces/    Service contracts (IBrowserManager, IReportWriter)
+  factories/          ServiceFactory — composition root
   routes/             HTTP route handlers
-  services/           Business logic (browser, lighthouse, audit)
+  services/           Class-based domain services
+  scripts/            Thin CLI entrypoints
   types/              TypeScript types
-  utils/              Shared utilities
+  utils/              Pure utility functions
 reports/              Generated audit reports (gitignored)
 ```
 
 ## Current status
 
-**Phase 3** — Lighthouse integration with Playwright CDP (single-URL audit CLI)
+**Phase 3.5** — Class refactor and design patterns (ServiceFactory, BrowserManager, LighthouseAuditor)

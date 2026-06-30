@@ -1,3 +1,3 @@
-export { runLighthouseAudit } from "./lighthouse-runner";
-export { writeAuditReports } from "./report-writer";
-export type { WrittenAuditReports } from "./report-writer";
+export { LighthouseAuditor } from "./LighthouseAuditor";
+export { LighthouseResultMapper } from "./LighthouseResultMapper";
+export { ReportWriter } from "./ReportWriter";
