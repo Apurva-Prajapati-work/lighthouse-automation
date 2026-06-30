@@ -1,26 +1,8 @@
-import path from "path";
-import { closeBrowser } from "../services/browser";
-import { runLighthouseAudit, writeAuditReports } from "../services/lighthouse";
-import { loadEnvConfig } from "../config/env";
-
-function formatTimestamp(date: Date): string {
-  const pad = (value: number): string => String(value).padStart(2, "0");
-
-  return [
-    date.getFullYear(),
-    pad(date.getMonth() + 1),
-    pad(date.getDate()),
-  ].join("") + "-" + [
-    pad(date.getHours()),
-    pad(date.getMinutes()),
-    pad(date.getSeconds()),
-  ].join("");
-}
+import { ServiceFactory } from "../factories/ServiceFactory";
 
 function resolveAuditUrl(): string {
   const cliUrl = process.argv[2];
   const envUrl = process.env.AUDIT_TEST_URL;
-
   const url = cliUrl ?? envUrl;
 
   if (!url) {
@@ -34,16 +16,11 @@ function resolveAuditUrl(): string {
 
 async function main(): Promise<void> {
   const url = resolveAuditUrl();
-  const config = loadEnvConfig();
-  const outputDir = path.join(
-    config.reportsDir,
-    `manual-${formatTimestamp(new Date())}`
-  );
+  const factory = ServiceFactory.create();
 
   console.log(`[audit:url] auditing ${url}`);
 
-  const result = await runLighthouseAudit(url);
-  const reports = await writeAuditReports(outputDir, result);
+  const { result, reports } = await factory.auditUrl(url);
 
   console.log(`[audit:url] performance: ${result.scores.performance}`);
   console.log(`[audit:url] accessibility: ${result.scores.accessibility}`);
@@ -54,10 +31,12 @@ async function main(): Promise<void> {
   console.log(`[audit:url] html report: ${reports.htmlPath}`);
 }
 
+const factory = ServiceFactory.create();
+
 main()
   .catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[audit:url] failed: ${message}`);
     process.exitCode = 1;
   })
-  .finally(() => closeBrowser());
+  .finally(() => factory.getBrowserManager().close());
