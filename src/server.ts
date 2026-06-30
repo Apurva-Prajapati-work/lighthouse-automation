@@ -1,8 +1,8 @@
 import { createApp } from "./app";
-import { loadEnvConfig } from "./config/env";
-import { closeBrowser } from "./services/browser";
+import { ServiceFactory } from "./factories/ServiceFactory";
 
-const config = loadEnvConfig();
+const factory = ServiceFactory.create();
+const config = factory.getConfig();
 const app = createApp(config);
 
 const server = app.listen(config.port, () => {
@@ -15,7 +15,7 @@ async function shutdown(signal: string): Promise<void> {
   console.log(`[server] received ${signal}, shutting down`);
 
   try {
-    await closeBrowser();
+    await factory.getBrowserManager().close();
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[server] error closing browser: ${message}`);
