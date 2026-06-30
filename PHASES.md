@@ -535,7 +535,7 @@ Lighthouse and Playwright Chromium version compatibility — pin versions in `pa
 
 | Field | Value |
 |-------|-------|
-| **Status** | `planned` |
+| **Status** | `done` |
 | **Size** | Medium |
 | **Depends on** | Phase 3 |
 | **Branch** | `phase-3-5-class-refactor` |
@@ -1423,7 +1423,7 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 | 1 | Project Setup | `planned` | — |
 | 2 | Playwright Setup | `planned` | — |
 | 3 | Lighthouse Setup | `planned` | — |
-| 3.5 | Class Refactor and Design Patterns | `planned` | — |
+| 3.5 | Class Refactor and Design Patterns | `done` | — |
 | 4 | Sitemap Fetch and Parse | `planned` | — |
 | 5 | Audit Pipeline | `planned` | — |
 | 6 | Express API | `planned` | — |
