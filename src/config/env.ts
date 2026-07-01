@@ -14,6 +14,8 @@ export interface EnvConfig {
   logLevel: LogLevel;
   headless: boolean;
   cdpPort: number;
+  sitemapFetchTimeoutMs: number;
+  maxPages: number;
 }
 
 function parsePort(value: string | undefined, fallback: number): number {
@@ -50,6 +52,16 @@ function parseHeadless(value: string | undefined): boolean {
   throw new Error(`Invalid HEADLESS: ${value}. Must be true/false, 1/0, or yes/no.`);
 }
 
+function parsePositiveInt(value: string | undefined, fallback: number, name: string): number {
+  const parsed = Number(value ?? fallback);
+
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new Error(`Invalid ${name}: ${value ?? ""}. Must be a positive integer.`);
+  }
+
+  return parsed;
+}
+
 function resolveReportsDir(value: string | undefined): string {
   const reportsDir = path.resolve(process.cwd(), value ?? "./reports");
 
@@ -67,5 +79,11 @@ export function loadEnvConfig(): EnvConfig {
     logLevel: parseLogLevel(process.env.LOG_LEVEL),
     headless: parseHeadless(process.env.HEADLESS),
     cdpPort: parsePort(process.env.CDP_PORT, 9222),
+    sitemapFetchTimeoutMs: parsePositiveInt(
+      process.env.SITEMAP_FETCH_TIMEOUT_MS,
+      30000,
+      "SITEMAP_FETCH_TIMEOUT_MS"
+    ),
+    maxPages: parsePositiveInt(process.env.MAX_PAGES, 100, "MAX_PAGES"),
   };
 }

@@ -14,11 +14,13 @@ function resolveAuditUrl(): string {
   return url;
 }
 
+const factory = ServiceFactory.create();
+
 async function main(): Promise<void> {
   const url = resolveAuditUrl();
-  const factory = ServiceFactory.create();
 
   console.log(`[audit:url] auditing ${url}`);
+  console.log("[audit:url] launching browser and running Lighthouse (this may take 1–2 minutes)...");
 
   const { result, reports } = await factory.auditUrl(url);
 
@@ -31,12 +33,13 @@ async function main(): Promise<void> {
   console.log(`[audit:url] html report: ${reports.htmlPath}`);
 }
 
-const factory = ServiceFactory.create();
-
 main()
   .catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[audit:url] failed: ${message}`);
     process.exitCode = 1;
   })
-  .finally(() => factory.getBrowserManager().close());
+  .finally(async () => {
+    await factory.getBrowserManager().close();
+    console.log("[audit:url] browser closed");
+  });

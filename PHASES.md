@@ -718,7 +718,7 @@ Refactor-only PR — keep commits focused; run full regression after each issue.
 
 | Field | Value |
 |-------|-------|
-| **Status** | `planned` |
+| **Status** | `done` |
 | **Size** | Medium |
 | **Depends on** | Phase 3.5 |
 | **Branch** | `phase-4-sitemap-parser` |
@@ -1424,7 +1424,7 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 | 2 | Playwright Setup | `planned` | — |
 | 3 | Lighthouse Setup | `planned` | — |
 | 3.5 | Class Refactor and Design Patterns | `done` | — |
-| 4 | Sitemap Fetch and Parse | `planned` | — |
+| 4 | Sitemap Fetch and Parse | `done` | — |
 | 5 | Audit Pipeline | `planned` | — |
 | 6 | Express API | `planned` | — |
 | 7 | Resilience and Performance | `planned` | — |

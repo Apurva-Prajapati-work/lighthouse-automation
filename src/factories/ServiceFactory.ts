@@ -4,7 +4,13 @@ import type { WrittenAuditReports } from "../core/interfaces/IReportWriter";
 import { BrowserManager } from "../services/browser/BrowserManager";
 import { LighthouseAuditor } from "../services/lighthouse/LighthouseAuditor";
 import { ReportWriter } from "../services/lighthouse/ReportWriter";
+import {
+  SitemapFetcher,
+  SitemapParser,
+  SitemapService,
+} from "../services/sitemap";
 import type { LighthouseResult } from "../types/lighthouse";
+import type { SitemapDiscoverOptions } from "../types/sitemap";
 import { formatTimestamp } from "../utils/timestamp";
 
 export interface AuditUrlResult {
@@ -17,6 +23,9 @@ export class ServiceFactory {
   private browserManager?: BrowserManager;
   private lighthouseAuditor?: LighthouseAuditor;
   private reportWriter?: ReportWriter;
+  private sitemapFetcher?: SitemapFetcher;
+  private sitemapParser?: SitemapParser;
+  private sitemapService?: SitemapService;
 
   constructor(private readonly config: EnvConfig) {}
 
@@ -62,5 +71,40 @@ export class ServiceFactory {
     const reports = await this.getReportWriter().writeReports(outputDir, result);
 
     return { result, reports, outputDir };
+  }
+
+  getSitemapFetcher(): SitemapFetcher {
+    if (!this.sitemapFetcher) {
+      this.sitemapFetcher = new SitemapFetcher(this.config.sitemapFetchTimeoutMs);
+    }
+
+    return this.sitemapFetcher;
+  }
+
+  getSitemapParser(): SitemapParser {
+    if (!this.sitemapParser) {
+      this.sitemapParser = new SitemapParser();
+    }
+
+    return this.sitemapParser;
+  }
+
+  getSitemapService(): SitemapService {
+    if (!this.sitemapService) {
+      this.sitemapService = new SitemapService(
+        this.getSitemapFetcher(),
+        this.getSitemapParser(),
+        this.config.maxPages
+      );
+    }
+
+    return this.sitemapService;
+  }
+
+  async parseSitemap(
+    url: string,
+    options: SitemapDiscoverOptions = {}
+  ): Promise<string[]> {
+    return this.getSitemapService().discoverUrls(url, options);
   }
 }

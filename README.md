@@ -43,6 +43,38 @@ AUDIT_TEST_URL=https://example.com
 
 Reports are written to `reports/manual-<timestamp>/` as paired `.html` and `.json` files.
 
+## Parse a sitemap
+
+Discover page URLs from a sitemap XML (including nested indexes):
+
+```bash
+npm run parse:sitemap -- https://example.com/sitemap.xml
+```
+
+Or set a default sitemap URL in `.env`:
+
+```env
+SITEMAP_URL=https://example.com/sitemap.xml
+```
+
+Optional flags:
+
+```bash
+npm run parse:sitemap -- https://example.com/sitemap.xml --max-pages=5
+npm run parse:sitemap -- https://example.com/sitemap.xml --include=/blog/*
+npm run parse:sitemap -- https://example.com/sitemap.xml --exclude=*.pdf
+```
+
+The CLI prints the URL count and the first 10 URLs. `MAX_PAGES` (default `100`) caps total URLs and logs a warning when truncated.
+
+## Tests
+
+```bash
+npm test
+```
+
+Fixture-based tests cover urlset parsing, nested sitemap indexes, deduplication, and filtering.
+
 ## Development
 
 Start the dev server with hot reload:
@@ -98,6 +130,9 @@ npm run lint
 | `HEADLESS` | `true` | Run Chromium headless (`false` for headed debugging) |
 | `CDP_PORT` | `9222` | Chrome DevTools Protocol port for Lighthouse |
 | `AUDIT_TEST_URL` | — | Default URL for `npm run audit:url` when no CLI argument is passed |
+| `SITEMAP_URL` | — | Default sitemap URL for `npm run parse:sitemap` when no CLI argument is passed |
+| `SITEMAP_FETCH_TIMEOUT_MS` | `30000` | HTTP timeout when fetching sitemap XML |
+| `MAX_PAGES` | `100` | Maximum page URLs to return from sitemap discovery |
 
 Copy `.env.example` to `.env` and adjust as needed.
 
@@ -109,11 +144,16 @@ Class-based services wired through `ServiceFactory` (composition root). Scripts 
 
 ```text
 scripts/verify-browser.ts  ──┐
-scripts/audit-url.ts       ──┼──> ServiceFactory
+scripts/audit-url.ts       ──┤
+scripts/parse-sitemap.ts   ──┼──> ServiceFactory
 server.ts                  ──┘         │
                                        ├── BrowserManager      (Singleton)
                                        ├── LighthouseAuditor   (DI)
-                                       └── ReportWriter        (SRP)
+                                       ├── ReportWriter        (SRP)
+                                       └── SitemapService      (Facade)
+                                             ├── SitemapFetcher
+                                             ├── SitemapParser
+                                             └── UrlFilterStrategy (Strategy)
 ```
 
 | Pattern | Used in |
@@ -121,7 +161,9 @@ server.ts                  ──┘         │
 | **Singleton** | One `BrowserManager` per `ServiceFactory` instance |
 | **Dependency Injection** | `LighthouseAuditor` receives `IBrowserManager` via constructor |
 | **Factory** | `ServiceFactory` wires all services |
-| **SRP** | `ReportWriter`, `LighthouseResultMapper` — single responsibility each |
+| **SRP** | `ReportWriter`, `LighthouseResultMapper`, `SitemapFetcher`, `SitemapParser` |
+| **Facade** | `SitemapService` coordinates fetch, parse, filter, dedupe |
+| **Strategy** | `GlobUrlFilter`, `MaxPagesFilter` implement `UrlFilterStrategy` |
 
 **Convention (Phases 4+):** All new services must be classes. Extend `ServiceFactory` — do not add free-function service modules.
 
@@ -132,7 +174,7 @@ src/
   app.ts              Express application
   server.ts           Server entry point
   config/             Environment configuration
-  core/interfaces/    Service contracts (IBrowserManager, IReportWriter)
+  core/interfaces/    Service contracts (IBrowserManager, IReportWriter, ISitemapFetcher)
   factories/          ServiceFactory — composition root
   routes/             HTTP route handlers
   services/           Class-based domain services
@@ -140,8 +182,9 @@ src/
   types/              TypeScript types
   utils/              Pure utility functions
 reports/              Generated audit reports (gitignored)
+tests/                Fixture-based tests
 ```
 
 ## Current status
 
-**Phase 3.5** — Class refactor and design patterns (ServiceFactory, BrowserManager, LighthouseAuditor)
+**Phase 4** — Sitemap fetch, parse, and URL filtering (`SitemapService`, `parse:sitemap` CLI)
