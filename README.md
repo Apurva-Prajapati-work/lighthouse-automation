@@ -67,6 +67,38 @@ npm run parse:sitemap -- https://example.com/sitemap.xml --exclude=*.pdf
 
 The CLI prints the URL count and the first 10 URLs. `MAX_PAGES` (default `100`) caps total URLs and logs a warning when truncated.
 
+## Run a multi-URL audit
+
+Audit pages from a sitemap (sequential, one page at a time):
+
+```bash
+npm run audit -- --sitemap=https://example.com/sitemap.xml
+```
+
+Or pass an explicit URL list:
+
+```bash
+npm run audit -- --urls=https://example.com,https://example.com/about
+```
+
+Optional flags (sitemap mode):
+
+```bash
+npm run audit -- --sitemap=https://example.com/sitemap.xml --max-pages=5
+npm run audit -- --sitemap=https://example.com/sitemap.xml --include=/blog/*
+npm run audit -- --sitemap=https://example.com/sitemap.xml --exclude=*.pdf
+```
+
+If `--sitemap` is omitted, `SITEMAP_URL` from `.env` is used when `--urls` is also omitted.
+
+Each run writes to `reports/run-<YYYYMMDD-HHmmss>/`:
+
+- `meta.json` — written at start (`status: running`)
+- paired `.html` / `.json` reports per successful page
+- `summary.json` — aggregate scores, pages, and failures
+
+Failed page audits are recorded and the run continues. Use `MAX_PAGES` / `--max-pages` to keep test runs short.
+
 ## Tests
 
 ```bash
@@ -130,7 +162,7 @@ npm run lint
 | `HEADLESS` | `true` | Run Chromium headless (`false` for headed debugging) |
 | `CDP_PORT` | `9222` | Chrome DevTools Protocol port for Lighthouse |
 | `AUDIT_TEST_URL` | — | Default URL for `npm run audit:url` when no CLI argument is passed |
-| `SITEMAP_URL` | — | Default sitemap URL for `npm run parse:sitemap` when no CLI argument is passed |
+| `SITEMAP_URL` | — | Default sitemap URL for `npm run parse:sitemap` / `npm run audit` when no CLI argument / `--sitemap` is passed |
 | `SITEMAP_FETCH_TIMEOUT_MS` | `30000` | HTTP timeout when fetching sitemap XML |
 | `MAX_PAGES` | `100` | Maximum page URLs to return from sitemap discovery |
 
@@ -145,15 +177,19 @@ Class-based services wired through `ServiceFactory` (composition root). Scripts 
 ```text
 scripts/verify-browser.ts  ──┐
 scripts/audit-url.ts       ──┤
-scripts/parse-sitemap.ts   ──┼──> ServiceFactory
+scripts/parse-sitemap.ts   ──┤
+scripts/run-audit.ts       ──┼──> ServiceFactory
 server.ts                  ──┘         │
-                                       ├── BrowserManager      (Singleton)
-                                       ├── LighthouseAuditor   (DI)
-                                       ├── ReportWriter        (SRP)
-                                       └── SitemapService      (Facade)
-                                             ├── SitemapFetcher
-                                             ├── SitemapParser
-                                             └── UrlFilterStrategy (Strategy)
+                                       ├── BrowserManager              (Singleton)
+                                       ├── LighthouseAuditor           (DI)
+                                       ├── ReportWriter                (SRP)
+                                       ├── SitemapService              (Facade)
+                                       │     ├── SitemapFetcher
+                                       │     ├── SitemapParser
+                                       │     └── UrlFilterStrategy     (Strategy)
+                                       └── AuditOrchestrator           (Facade)
+                                             ├── SummaryBuilder
+                                             └── FileSystemAuditRunRepository (Repository)
 ```
 
 | Pattern | Used in |
@@ -161,9 +197,10 @@ server.ts                  ──┘         │
 | **Singleton** | One `BrowserManager` per `ServiceFactory` instance |
 | **Dependency Injection** | `LighthouseAuditor` receives `IBrowserManager` via constructor |
 | **Factory** | `ServiceFactory` wires all services |
-| **SRP** | `ReportWriter`, `LighthouseResultMapper`, `SitemapFetcher`, `SitemapParser` |
-| **Facade** | `SitemapService` coordinates fetch, parse, filter, dedupe |
+| **SRP** | `ReportWriter`, `LighthouseResultMapper`, `SitemapFetcher`, `SitemapParser`, `SummaryBuilder` |
+| **Facade** | `SitemapService` coordinates fetch/parse/filter; `AuditOrchestrator` coordinates multi-URL audits |
 | **Strategy** | `GlobUrlFilter`, `MaxPagesFilter` implement `UrlFilterStrategy` |
+| **Repository** | `FileSystemAuditRunRepository` persists `meta.json` / `summary.json` |
 
 **Convention (Phases 4+):** All new services must be classes. Extend `ServiceFactory` — do not add free-function service modules.
 
@@ -174,8 +211,9 @@ src/
   app.ts              Express application
   server.ts           Server entry point
   config/             Environment configuration
-  core/interfaces/    Service contracts (IBrowserManager, IReportWriter, ISitemapFetcher)
+  core/interfaces/    Service contracts (IBrowserManager, IReportWriter, ISitemapFetcher, IAuditRunRepository)
   factories/          ServiceFactory — composition root
+  repositories/       Persistence adapters (FileSystemAuditRunRepository)
   routes/             HTTP route handlers
   services/           Class-based domain services
   scripts/            Thin CLI entrypoints
@@ -187,4 +225,4 @@ tests/                Fixture-based tests
 
 ## Current status
 
-**Phase 4** — Sitemap fetch, parse, and URL filtering (`SitemapService`, `parse:sitemap` CLI)
+**Phase 5** — Audit pipeline and report storage (`AuditOrchestrator`, `npm run audit`)

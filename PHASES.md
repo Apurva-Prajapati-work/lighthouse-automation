@@ -826,7 +826,7 @@ Large sitemap indexes can be slow — `MAX_PAGES` default of 100 protects local 
 
 | Field | Value |
 |-------|-------|
-| **Status** | `planned` |
+| **Status** | `done` |
 | **Size** | **Large** |
 | **Depends on** | Phases 3.5 + 4 |
 | **Branch** | `phase-5-audit-pipeline` |

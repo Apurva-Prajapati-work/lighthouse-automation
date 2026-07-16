@@ -1,0 +1,65 @@
+import type { CategoryScores, WebVitals } from "./lighthouse";
+
+export type AuditRunStatus =
+  | "running"
+  | "completed"
+  | "completed_with_errors"
+  | "failed";
+
+export interface AuditRunMeta {
+  runId: string;
+  status: AuditRunStatus;
+  startedAt: string;
+  sitemap?: string;
+}
+
+export interface AuditPageResult {
+  url: string;
+  slug: string;
+  status: "success";
+  scores: CategoryScores;
+  webVitals: WebVitals;
+  reportPaths: {
+    html: string;
+    json: string;
+  };
+}
+
+export interface AuditFailure {
+  url: string;
+  slug: string;
+  error: string;
+}
+
+export interface AuditSummary {
+  runId: string;
+  status: Exclude<AuditRunStatus, "running">;
+  startedAt: string;
+  completedAt: string;
+  sitemap?: string;
+  pagesTested: number;
+  pagesFailed: number;
+  averagePerformance: number;
+  averageAccessibility: number;
+  averageSEO: number;
+  averageBestPractices: number;
+  pages: AuditPageResult[];
+  failures: AuditFailure[];
+}
+
+export interface RunAuditOptions {
+  sitemapUrl?: string;
+  urls?: string[];
+  maxPages?: number;
+  include?: string[];
+  exclude?: string[];
+}
+
+export interface SummaryBuilderInput {
+  runId: string;
+  startedAt: string;
+  completedAt: string;
+  sitemap?: string;
+  pages: AuditPageResult[];
+  failures: AuditFailure[];
+}

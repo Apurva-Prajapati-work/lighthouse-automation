@@ -7,5 +7,9 @@ export interface WrittenAuditReports {
 }
 
 export interface IReportWriter {
-  writeReports(outputDir: string, result: LighthouseResult): Promise<WrittenAuditReports>;
+  writeReports(
+    outputDir: string,
+    result: LighthouseResult,
+    slug?: string
+  ): Promise<WrittenAuditReports>;
 }
