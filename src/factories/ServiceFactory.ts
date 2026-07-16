@@ -1,6 +1,8 @@
 import path from "path";
 import { loadEnvConfig, type EnvConfig } from "../config/env";
 import type { WrittenAuditReports } from "../core/interfaces/IReportWriter";
+import { FileSystemAuditRunRepository } from "../repositories/FileSystemAuditRunRepository";
+import { AuditOrchestrator, SummaryBuilder } from "../services/audit";
 import { BrowserManager } from "../services/browser/BrowserManager";
 import { LighthouseAuditor } from "../services/lighthouse/LighthouseAuditor";
 import { ReportWriter } from "../services/lighthouse/ReportWriter";
@@ -9,6 +11,7 @@ import {
   SitemapParser,
   SitemapService,
 } from "../services/sitemap";
+import type { AuditSummary, RunAuditOptions } from "../types/audit";
 import type { LighthouseResult } from "../types/lighthouse";
 import type { SitemapDiscoverOptions } from "../types/sitemap";
 import { formatTimestamp } from "../utils/timestamp";
@@ -26,6 +29,9 @@ export class ServiceFactory {
   private sitemapFetcher?: SitemapFetcher;
   private sitemapParser?: SitemapParser;
   private sitemapService?: SitemapService;
+  private auditRunRepository?: FileSystemAuditRunRepository;
+  private summaryBuilder?: SummaryBuilder;
+  private auditOrchestrator?: AuditOrchestrator;
 
   constructor(private readonly config: EnvConfig) {}
 
@@ -106,5 +112,39 @@ export class ServiceFactory {
     options: SitemapDiscoverOptions = {}
   ): Promise<string[]> {
     return this.getSitemapService().discoverUrls(url, options);
+  }
+
+  getAuditRunRepository(): FileSystemAuditRunRepository {
+    if (!this.auditRunRepository) {
+      this.auditRunRepository = new FileSystemAuditRunRepository(this.config.reportsDir);
+    }
+
+    return this.auditRunRepository;
+  }
+
+  getSummaryBuilder(): SummaryBuilder {
+    if (!this.summaryBuilder) {
+      this.summaryBuilder = new SummaryBuilder();
+    }
+
+    return this.summaryBuilder;
+  }
+
+  getAuditOrchestrator(): AuditOrchestrator {
+    if (!this.auditOrchestrator) {
+      this.auditOrchestrator = new AuditOrchestrator(
+        this.getSitemapService(),
+        this.getLighthouseAuditor(),
+        this.getReportWriter(),
+        this.getSummaryBuilder(),
+        this.getAuditRunRepository()
+      );
+    }
+
+    return this.auditOrchestrator;
+  }
+
+  async runAudit(options: RunAuditOptions): Promise<AuditSummary> {
+    return this.getAuditOrchestrator().run(options);
   }
 }
