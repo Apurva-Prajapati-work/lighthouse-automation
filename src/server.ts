@@ -3,7 +3,7 @@ import { ServiceFactory } from "./factories/ServiceFactory";
 
 const factory = ServiceFactory.create();
 const config = factory.getConfig();
-const app = createApp(config);
+const app = createApp(factory);
 
 const server = app.listen(config.port, () => {
   console.log(`[server] listening on http://localhost:${config.port}`);
