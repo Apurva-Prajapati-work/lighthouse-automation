@@ -1,8 +1,14 @@
 import path from "path";
 import { loadEnvConfig, type EnvConfig } from "../config/env";
 import type { WrittenAuditReports } from "../core/interfaces/IReportWriter";
+import { AuditController } from "../controllers/AuditController";
 import { FileSystemAuditRunRepository } from "../repositories/FileSystemAuditRunRepository";
-import { AuditOrchestrator, SummaryBuilder } from "../services/audit";
+import {
+  AuditOrchestrator,
+  RunRegistry,
+  StartAuditCommand,
+  SummaryBuilder,
+} from "../services/audit";
 import { BrowserManager } from "../services/browser/BrowserManager";
 import { LighthouseAuditor } from "../services/lighthouse/LighthouseAuditor";
 import { ReportWriter } from "../services/lighthouse/ReportWriter";
@@ -32,6 +38,9 @@ export class ServiceFactory {
   private auditRunRepository?: FileSystemAuditRunRepository;
   private summaryBuilder?: SummaryBuilder;
   private auditOrchestrator?: AuditOrchestrator;
+  private runRegistry?: RunRegistry;
+  private startAuditCommand?: StartAuditCommand;
+  private auditController?: AuditController;
 
   constructor(private readonly config: EnvConfig) {}
 
@@ -146,5 +155,33 @@ export class ServiceFactory {
 
   async runAudit(options: RunAuditOptions): Promise<AuditSummary> {
     return this.getAuditOrchestrator().run(options);
+  }
+
+  getRunRegistry(): RunRegistry {
+    if (!this.runRegistry) {
+      this.runRegistry = new RunRegistry(this.getAuditRunRepository());
+    }
+
+    return this.runRegistry;
+  }
+
+  getStartAuditCommand(): StartAuditCommand {
+    if (!this.startAuditCommand) {
+      this.startAuditCommand = new StartAuditCommand(
+        this.getAuditOrchestrator(),
+        this.getRunRegistry(),
+        this.getAuditRunRepository()
+      );
+    }
+
+    return this.startAuditCommand;
+  }
+
+  getAuditController(): AuditController {
+    if (!this.auditController) {
+      this.auditController = new AuditController(this.getStartAuditCommand());
+    }
+
+    return this.auditController;
   }
 }

@@ -983,7 +983,7 @@ Long runtimes on large sitemaps — use `MAX_PAGES` for testing. Full concurrenc
 
 | Field | Value |
 |-------|-------|
-| **Status** | `planned` |
+| **Status** | `in-progress` |
 | **Size** | Medium |
 | **Depends on** | Phase 5 |
 | **Branch** | `phase-6-express-api` |
@@ -1425,8 +1425,8 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 | 3 | Lighthouse Setup | `planned` | — |
 | 3.5 | Class Refactor and Design Patterns | `done` | — |
 | 4 | Sitemap Fetch and Parse | `done` | — |
-| 5 | Audit Pipeline | `planned` | — |
-| 6 | Express API | `planned` | — |
+| 5 | Audit Pipeline | `done` | — |
+| 6 | Express API | `in-progress` | — |
 | 7 | Resilience and Performance | `planned` | — |
 | 8 | CI/CD Integration | `planned` | — |
 

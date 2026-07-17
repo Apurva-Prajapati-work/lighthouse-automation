@@ -10,7 +10,9 @@ export interface AuditRunMeta {
   runId: string;
   status: AuditRunStatus;
   startedAt: string;
+  completedAt?: string;
   sitemap?: string;
+  error?: string;
 }
 
 export interface AuditPageResult {
@@ -48,6 +50,7 @@ export interface AuditSummary {
 }
 
 export interface RunAuditOptions {
+  runId?: string;
   sitemapUrl?: string;
   urls?: string[];
   maxPages?: number;

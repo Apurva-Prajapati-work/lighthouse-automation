@@ -24,15 +24,17 @@ export class AuditOrchestrator {
   async run(options: RunAuditOptions): Promise<AuditSummary> {
     const urls = await this.resolveUrls(options);
     const startedAt = new Date();
-    const runId = `run-${formatTimestamp(startedAt)}`;
+    const runId = options.runId ?? `run-${formatTimestamp(startedAt)}`;
     const startedAtIso = startedAt.toISOString();
 
-    await this.repository.createRun(runId, {
-      runId,
-      status: "running",
-      startedAt: startedAtIso,
-      sitemap: options.sitemapUrl,
-    });
+    if (!options.runId) {
+      await this.repository.createRun(runId, {
+        runId,
+        status: "running",
+        startedAt: startedAtIso,
+        sitemap: options.sitemapUrl,
+      });
+    }
 
     const runDir = this.repository.getRunDir(runId);
     const usedSlugs = new Set<string>();
