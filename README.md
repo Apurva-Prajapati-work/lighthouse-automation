@@ -99,6 +99,30 @@ Each run writes to `reports/run-<YYYYMMDD-HHmmss>/`:
 
 Failed page audits are recorded and the run continues. Use `MAX_PAGES` / `--max-pages` to keep test runs short.
 
+## Start an audit via API
+
+With the server running (`npm run dev` or `npm start`):
+
+```bash
+curl -X POST http://localhost:3000/audit \
+  -H "Content-Type: application/json" \
+  -d '{"sitemap":"https://example.com/sitemap.xml","maxPages":5}'
+```
+
+Returns immediately with a run id while the audit continues in the background:
+
+```json
+{
+  "status": "running",
+  "runId": "run-20260717-211900",
+  "reportLocation": "/reports/run-20260717-211900"
+}
+```
+
+Optional body fields: `maxPages`, `filters.include`, `filters.exclude`. Invalid or missing `sitemap` returns `400`.
+
+`meta.json` under `reports/<runId>/` starts as `running` and is updated to `completed`, `completed_with_errors`, or `failed` when the background job finishes.
+
 ## Tests
 
 ```bash
@@ -178,18 +202,19 @@ Class-based services wired through `ServiceFactory` (composition root). Scripts 
 scripts/verify-browser.ts  ──┐
 scripts/audit-url.ts       ──┤
 scripts/parse-sitemap.ts   ──┤
-scripts/run-audit.ts       ──┼──> ServiceFactory
-server.ts                  ──┘         │
-                                       ├── BrowserManager              (Singleton)
-                                       ├── LighthouseAuditor           (DI)
-                                       ├── ReportWriter                (SRP)
-                                       ├── SitemapService              (Facade)
-                                       │     ├── SitemapFetcher
-                                       │     ├── SitemapParser
-                                       │     └── UrlFilterStrategy     (Strategy)
-                                       └── AuditOrchestrator           (Facade)
-                                             ├── SummaryBuilder
-                                             └── FileSystemAuditRunRepository (Repository)
+scripts/run-audit.ts       ──┤
+server.ts / routes         ──┼──> ServiceFactory
+                             │         │
+                             │         ├── BrowserManager              (Singleton)
+                             │         ├── LighthouseAuditor           (DI)
+                             │         ├── ReportWriter                (SRP)
+                             │         ├── SitemapService              (Facade)
+                             │         ├── AuditOrchestrator           (Facade)
+                             │         │     ├── SummaryBuilder
+                             │         │     └── FileSystemAuditRunRepository
+                             │         ├── RunRegistry
+                             │         └── StartAuditCommand           (Command)
+                             └── AuditController                       (thin HTTP)
 ```
 
 | Pattern | Used in |
@@ -201,6 +226,7 @@ server.ts                  ──┘         │
 | **Facade** | `SitemapService` coordinates fetch/parse/filter; `AuditOrchestrator` coordinates multi-URL audits |
 | **Strategy** | `GlobUrlFilter`, `MaxPagesFilter` implement `UrlFilterStrategy` |
 | **Repository** | `FileSystemAuditRunRepository` persists `meta.json` / `summary.json` |
+| **Command** | `StartAuditCommand` starts async audit jobs from the API |
 
 **Convention (Phases 4+):** All new services must be classes. Extend `ServiceFactory` — do not add free-function service modules.
 
@@ -213,6 +239,7 @@ src/
   config/             Environment configuration
   core/interfaces/    Service contracts (IBrowserManager, IReportWriter, ISitemapFetcher, IAuditRunRepository)
   factories/          ServiceFactory — composition root
+  controllers/        Thin Express handlers
   repositories/       Persistence adapters (FileSystemAuditRunRepository)
   routes/             HTTP route handlers
   services/           Class-based domain services
@@ -225,4 +252,4 @@ tests/                Fixture-based tests
 
 ## Current status
 
-**Phase 5** — Audit pipeline and report storage (`AuditOrchestrator`, `npm run audit`)
+**Phase 6 (in progress)** — Express API (`POST /audit` async start; Issues #12/#13 pending)
