@@ -12,7 +12,8 @@
     "audit:url": "tsx src/scripts/audit-url.ts",
     "audit": "tsx src/scripts/run-audit.ts",
     "parse:sitemap": "tsx src/scripts/parse-sitemap.ts",
-    "test": "tsx --test tests/**/*.test.ts"
+    "test": "tsx --test tests/**/*.test.ts",
+    "compare:runs": "tsx src/scripts/compare-runs.ts"
   },
   "keywords": [
     "lighthouse",
