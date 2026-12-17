@@ -1,6 +1,7 @@
 import path from "path";
 import { ServiceFactory } from "../factories/ServiceFactory";
 import type { RunAuditOptions } from "../types/audit";
+import { validateMaxPages } from "../utils/validation";
 
 function parseFlagValue(arg: string, prefix: string): string | undefined {
   if (arg.startsWith(`${prefix}=`)) {
@@ -17,7 +18,7 @@ function splitList(value: string): string[] {
     .filter(Boolean);
 }
 
-function parseCliArgs(argv: string[]): RunAuditOptions {
+function parseCliArgs(argv: string[], defaultMaxPages: number): RunAuditOptions {
   const include: string[] = [];
   const exclude: string[] = [];
   let sitemapUrl: string | undefined;
@@ -79,22 +80,20 @@ function parseCliArgs(argv: string[]): RunAuditOptions {
     throw new Error("Provide either --sitemap or --urls, not both.");
   }
 
-  if (maxPages !== undefined && (!Number.isInteger(maxPages) || maxPages < 1)) {
-    throw new Error(`Invalid --max-pages value: ${maxPages}. Must be a positive integer.`);
-  }
+  const validatedMaxPages = validateMaxPages(maxPages, defaultMaxPages, "--max-pages");
 
   return {
     sitemapUrl,
     urls,
-    maxPages,
+    maxPages: validatedMaxPages,
     include: include.length > 0 ? include : undefined,
     exclude: exclude.length > 0 ? exclude : undefined,
   };
 }
 
 async function main(): Promise<void> {
-  const options = parseCliArgs(process.argv.slice(2));
   const factory = ServiceFactory.create();
+  const options = parseCliArgs(process.argv.slice(2), factory.getConfig().maxPages);
 
   const target = options.sitemapUrl
     ? `sitemap ${options.sitemapUrl}`

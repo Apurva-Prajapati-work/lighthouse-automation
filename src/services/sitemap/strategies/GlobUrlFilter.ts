@@ -11,6 +11,10 @@ export class GlobUrlFilter implements UrlFilterStrategy {
     return urls.filter((url) => this.matches(url));
   }
 
+  matchesUrl(url: string): boolean {
+    return this.matches(url);
+  }
+
   private matches(url: string): boolean {
     if (this.include.length > 0) {
       const included = this.include.some((pattern) => minimatch(url, pattern));

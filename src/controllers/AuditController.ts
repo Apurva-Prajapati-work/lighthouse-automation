@@ -1,9 +1,11 @@
 import type { Request, Response } from "express";
 import {
+  AuditQueueSaturatedError,
   StartAuditCommand,
   StartAuditValidationError,
   type StartAuditInput,
 } from "../services/audit";
+import { validateUrlFilterPatterns, ValidationError } from "../utils/validation";
 
 export class AuditController {
   constructor(private readonly startAuditCommand: StartAuditCommand) {}
@@ -16,6 +18,12 @@ export class AuditController {
     } catch (error: unknown) {
       if (error instanceof StartAuditValidationError) {
         res.status(400).json({ error: error.message });
+        return;
+      }
+
+      if (error instanceof AuditQueueSaturatedError) {
+        res.setHeader("Retry-After", "60");
+        res.status(503).json({ error: error.message });
         return;
       }
 
@@ -59,10 +67,21 @@ export class AuditController {
       }
 
       const filterRecord = record.filters as Record<string, unknown>;
-      filters = {
-        include: this.parseStringArray(filterRecord.include, "filters.include"),
-        exclude: this.parseStringArray(filterRecord.exclude, "filters.exclude"),
-      };
+      const include = this.parseStringArray(filterRecord.include, "filters.include");
+      const exclude = this.parseStringArray(filterRecord.exclude, "filters.exclude");
+
+      try {
+        filters = {
+          include: validateUrlFilterPatterns(include, "filters.include"),
+          exclude: validateUrlFilterPatterns(exclude, "filters.exclude"),
+        };
+      } catch (error: unknown) {
+        if (error instanceof ValidationError) {
+          throw new StartAuditValidationError(error.message);
+        }
+
+        throw error;
+      }
     }
 
     return { sitemap, maxPages, filters };

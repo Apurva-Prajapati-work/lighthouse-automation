@@ -2,7 +2,9 @@ import type { ISitemapFetcher } from "../../core/interfaces/ISitemapFetcher";
 import type { SitemapDiscoverOptions } from "../../types/sitemap";
 import { SitemapParser } from "./SitemapParser";
 import { GlobUrlFilter } from "./strategies/GlobUrlFilter";
-import { MaxPagesFilter } from "./strategies/MaxPagesFilter";
+
+/** Maximum nested sitemap documents fetched for one discovery request. */
+const MAX_SITEMAP_FETCHES = 100;
 
 export class SitemapService {
   constructor(
@@ -19,27 +21,54 @@ export class SitemapService {
     const pageUrls: string[] = [];
     const seenPages = new Set<string>();
 
-    await this.collectUrls(sitemapUrl, visitedSitemaps, pageUrls, seenPages);
-
     const maxPages = options.maxPages ?? this.defaultMaxPages;
     const globFilter = new GlobUrlFilter(options.include ?? [], options.exclude ?? []);
-    const maxPagesFilter = new MaxPagesFilter(maxPages);
 
-    const filtered = maxPagesFilter.filter(globFilter.filter(pageUrls));
+    const state = {
+      truncated: false,
+      stopCollecting: false,
+    };
 
-    if (maxPagesFilter.wasTruncated()) {
+    await this.collectUrls(
+      sitemapUrl,
+      visitedSitemaps,
+      pageUrls,
+      seenPages,
+      globFilter,
+      maxPages,
+      state
+    );
+
+    if (state.truncated) {
       console.warn(`[sitemap] truncated to ${maxPages} URLs`);
     }
 
-    return filtered;
+    return pageUrls;
   }
 
   private async collectUrls(
     sitemapUrl: string,
     visitedSitemaps: Set<string>,
     pageUrls: string[],
-    seenPages: Set<string>
+    seenPages: Set<string>,
+    globFilter: GlobUrlFilter,
+    maxPages: number,
+    state: { truncated: boolean; stopCollecting: boolean }
   ): Promise<void> {
+    if (state.stopCollecting || pageUrls.length >= maxPages) {
+      if (pageUrls.length >= maxPages) {
+        state.truncated = true;
+        state.stopCollecting = true;
+      }
+
+      return;
+    }
+
+    if (visitedSitemaps.size >= MAX_SITEMAP_FETCHES) {
+      console.warn(`[sitemap] nested sitemap fetch limit (${MAX_SITEMAP_FETCHES}) reached`);
+      return;
+    }
+
     if (visitedSitemaps.has(sitemapUrl)) {
       return;
     }
@@ -51,17 +80,44 @@ export class SitemapService {
 
     if (parsed.type === "urlset") {
       for (const url of parsed.locs) {
-        if (!seenPages.has(url)) {
-          seenPages.add(url);
-          pageUrls.push(url);
+        if (state.stopCollecting || pageUrls.length >= maxPages) {
+          state.truncated = true;
+          state.stopCollecting = true;
+          return;
         }
+
+        if (seenPages.has(url)) {
+          continue;
+        }
+
+        seenPages.add(url);
+
+        if (!globFilter.matchesUrl(url)) {
+          continue;
+        }
+
+        pageUrls.push(url);
       }
 
       return;
     }
 
     for (const childSitemapUrl of parsed.locs) {
-      await this.collectUrls(childSitemapUrl, visitedSitemaps, pageUrls, seenPages);
+      if (state.stopCollecting || pageUrls.length >= maxPages) {
+        state.truncated = true;
+        state.stopCollecting = true;
+        return;
+      }
+
+      await this.collectUrls(
+        childSitemapUrl,
+        visitedSitemaps,
+        pageUrls,
+        seenPages,
+        globFilter,
+        maxPages,
+        state
+      );
     }
   }
 }

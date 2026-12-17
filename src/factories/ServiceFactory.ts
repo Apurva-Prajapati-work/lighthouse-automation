@@ -4,6 +4,7 @@ import type { WrittenAuditReports } from "../core/interfaces/IReportWriter";
 import { AuditController } from "../controllers/AuditController";
 import { FileSystemAuditRunRepository } from "../repositories/FileSystemAuditRunRepository";
 import {
+  AuditConcurrencyLimiter,
   AuditOrchestrator,
   RunRegistry,
   StartAuditCommand,
@@ -41,6 +42,7 @@ export class ServiceFactory {
   private runRegistry?: RunRegistry;
   private startAuditCommand?: StartAuditCommand;
   private auditController?: AuditController;
+  private auditConcurrencyLimiter?: AuditConcurrencyLimiter;
 
   constructor(private readonly config: EnvConfig) {}
 
@@ -90,7 +92,10 @@ export class ServiceFactory {
 
   getSitemapFetcher(): SitemapFetcher {
     if (!this.sitemapFetcher) {
-      this.sitemapFetcher = new SitemapFetcher(this.config.sitemapFetchTimeoutMs);
+      this.sitemapFetcher = new SitemapFetcher(
+        this.config.sitemapFetchTimeoutMs,
+        this.config.sitemapMaxBytes
+      );
     }
 
     return this.sitemapFetcher;
@@ -165,12 +170,24 @@ export class ServiceFactory {
     return this.runRegistry;
   }
 
+  getAuditConcurrencyLimiter(): AuditConcurrencyLimiter {
+    if (!this.auditConcurrencyLimiter) {
+      this.auditConcurrencyLimiter = new AuditConcurrencyLimiter(
+        this.config.maxConcurrentAudits
+      );
+    }
+
+    return this.auditConcurrencyLimiter;
+  }
+
   getStartAuditCommand(): StartAuditCommand {
     if (!this.startAuditCommand) {
       this.startAuditCommand = new StartAuditCommand(
         this.getAuditOrchestrator(),
         this.getRunRegistry(),
-        this.getAuditRunRepository()
+        this.getAuditRunRepository(),
+        this.getAuditConcurrencyLimiter(),
+        this.config.maxPages
       );
     }
 

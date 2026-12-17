@@ -9,6 +9,12 @@ const server = app.listen(config.port, () => {
   console.log(`[server] listening on http://localhost:${config.port}`);
   console.log(`[server] reports directory: ${config.reportsDir}`);
   console.log(`[server] log level: ${config.logLevel}`);
+
+  if (!config.auditApiToken) {
+    console.warn(
+      "[server] AUDIT_API_TOKEN is not set; POST /audit is unauthenticated. Do not expose this service to untrusted networks."
+    );
+  }
 });
 
 async function shutdown(signal: string): Promise<void> {
