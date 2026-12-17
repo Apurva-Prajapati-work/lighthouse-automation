@@ -15,7 +15,10 @@ export interface EnvConfig {
   headless: boolean;
   cdpPort: number;
   sitemapFetchTimeoutMs: number;
+  sitemapMaxBytes: number;
   maxPages: number;
+  maxConcurrentAudits: number;
+  auditApiToken?: string;
 }
 
 function parsePort(value: string | undefined, fallback: number): number {
@@ -84,6 +87,17 @@ export function loadEnvConfig(): EnvConfig {
       30000,
       "SITEMAP_FETCH_TIMEOUT_MS"
     ),
+    sitemapMaxBytes: parsePositiveInt(
+      process.env.SITEMAP_MAX_BYTES,
+      5_242_880,
+      "SITEMAP_MAX_BYTES"
+    ),
     maxPages: parsePositiveInt(process.env.MAX_PAGES, 100, "MAX_PAGES"),
+    maxConcurrentAudits: parsePositiveInt(
+      process.env.MAX_CONCURRENT_AUDITS,
+      1,
+      "MAX_CONCURRENT_AUDITS"
+    ),
+    auditApiToken: process.env.AUDIT_API_TOKEN?.trim() || undefined,
   };
 }

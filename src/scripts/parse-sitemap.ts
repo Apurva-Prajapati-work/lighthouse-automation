@@ -1,5 +1,6 @@
 import { ServiceFactory } from "../factories/ServiceFactory";
 import type { SitemapDiscoverOptions } from "../types/sitemap";
+import { validateMaxPages } from "../utils/validation";
 
 interface ParseSitemapCliOptions extends SitemapDiscoverOptions {
   url: string;
@@ -20,7 +21,7 @@ function splitPatterns(value: string): string[] {
     .filter(Boolean);
 }
 
-function parseCliArgs(argv: string[]): ParseSitemapCliOptions {
+function parseCliArgs(argv: string[], defaultMaxPages: number): ParseSitemapCliOptions {
   const positional: string[] = [];
   const include: string[] = [];
   const exclude: string[] = [];
@@ -61,21 +62,19 @@ function parseCliArgs(argv: string[]): ParseSitemapCliOptions {
     );
   }
 
-  if (maxPages !== undefined && (!Number.isInteger(maxPages) || maxPages < 1)) {
-    throw new Error(`Invalid --max-pages value: ${maxPages}. Must be a positive integer.`);
-  }
+  const validatedMaxPages = validateMaxPages(maxPages, defaultMaxPages, "--max-pages");
 
   return {
     url,
-    maxPages,
+    maxPages: validatedMaxPages,
     include: include.length > 0 ? include : undefined,
     exclude: exclude.length > 0 ? exclude : undefined,
   };
 }
 
 async function main(): Promise<void> {
-  const { url, ...options } = parseCliArgs(process.argv.slice(2));
   const factory = ServiceFactory.create();
+  const { url, ...options } = parseCliArgs(process.argv.slice(2), factory.getConfig().maxPages);
 
   console.log(`[parse:sitemap] fetching ${url}`);
 

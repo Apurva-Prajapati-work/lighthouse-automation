@@ -8,6 +8,7 @@ import type {
   AuditSummary,
   RunAuditOptions,
 } from "../../types/audit";
+import { assertPublicHttpUrl, SsrfBlockedError } from "../../utils/ssrf";
 import { formatTimestamp } from "../../utils/timestamp";
 import { uniqueSlug, urlToSlug } from "../../utils/url-slug";
 import { SummaryBuilder } from "./SummaryBuilder";
@@ -43,6 +44,17 @@ export class AuditOrchestrator {
 
     for (const url of urls) {
       const slug = uniqueSlug(urlToSlug(url), usedSlugs);
+
+      try {
+        await assertPublicHttpUrl(url);
+      } catch (error: unknown) {
+        const message =
+          error instanceof SsrfBlockedError
+            ? error.message
+            : "URL blocked by egress policy";
+        failures.push({ url, slug, error: message });
+        continue;
+      }
 
       try {
         const result = await this.lighthouseAuditor.audit(url);

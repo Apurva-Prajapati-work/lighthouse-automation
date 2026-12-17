@@ -26,8 +26,8 @@ export class RunRegistry {
       completedAt: new Date().toISOString(),
       error: undefined,
     };
-    this.runs.set(runId, meta);
     await this.repository.updateMeta(runId, meta);
+    this.runs.delete(runId);
   }
 
   async markFailed(runId: string, error: string): Promise<void> {
@@ -38,8 +38,8 @@ export class RunRegistry {
       completedAt: new Date().toISOString(),
       error,
     };
-    this.runs.set(runId, meta);
     await this.repository.updateMeta(runId, meta);
+    this.runs.delete(runId);
   }
 
   private requireRun(runId: string): AuditRunMeta {
