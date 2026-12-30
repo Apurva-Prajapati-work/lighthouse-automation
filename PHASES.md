@@ -70,7 +70,7 @@ flowchart TD
 
 - Public pages only until Phase 9+ (no auth in Phases 1–8)
 - Async `POST /audit` introduced in Phase 6 (pipeline must exist first)
-- Desktop Lighthouse profile only until Phase 9+
+- Lighthouse device profiles: mobile by default; desktop and tablet via `--devices` / `AUDIT_DEVICES`
 - Reports stored on local filesystem; no database until Phase 9+
 - **Phases 1–3** were implemented with functional modules (acceptable for bootstrap)
 - **From Phase 3.5 onward**, all new and refactored code uses **classes and design patterns** (see [Design patterns convention](#design-patterns-convention))
@@ -1383,7 +1383,8 @@ Phases 9 and beyond are **not** part of the initial 8-phase delivery. Track as s
 | Item | Description |
 |------|-------------|
 | **Goal** | Desktop, mobile, and tablet Lighthouse profiles |
-| **Scope** | `formFactor` config per run, mobile emulation presets, separate reports per device (`homepage-mobile.html`) |
+| **Scope** | `formFactor` config per run, mobile/desktop/tablet emulation presets, separate reports per device (`homepage-mobile.html`) |
+| **Status** | Implemented: `--devices`, `AUDIT_DEVICES`, and `POST /audit` `devices`; default remains `mobile` |
 | **Issues (draft)** | #29 Mobile Lighthouse preset, #30 Tablet viewport, #31 Multi-device orchestrator |
 | **Depends on** | Phase 8 |
 

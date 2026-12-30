@@ -47,6 +47,12 @@ export class AuditController {
       maxPages = record.maxPages;
     }
 
+    let devices: string[] | undefined;
+
+    if (record.devices !== undefined) {
+      devices = this.parseStringArray(record.devices, "devices");
+    }
+
     let filters: StartAuditInput["filters"];
 
     if (record.filters !== undefined) {
@@ -65,7 +71,7 @@ export class AuditController {
       };
     }
 
-    return { sitemap, maxPages, filters };
+    return { sitemap, maxPages, devices, filters };
   }
 
   private parseStringArray(value: unknown, field: string): string[] | undefined {

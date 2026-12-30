@@ -1,3 +1,5 @@
+import type { DeviceName } from "./device";
+
 export interface CategoryScores {
   performance: number;
   accessibility: number;
@@ -14,6 +16,7 @@ export interface WebVitals {
 
 export interface LighthouseResult {
   url: string;
+  device: DeviceName;
   timestamp: string;
   scores: CategoryScores;
   webVitals: WebVitals;

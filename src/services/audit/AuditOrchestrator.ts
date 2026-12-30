@@ -1,15 +1,18 @@
 import type { IAuditRunRepository } from "../../core/interfaces/IAuditRunRepository";
 import type { IReportWriter } from "../../core/interfaces/IReportWriter";
 import { LighthouseAuditor } from "../lighthouse/LighthouseAuditor";
+import { DeviceProfileFactory } from "../lighthouse/devices/DeviceProfileFactory";
 import { SitemapService } from "../sitemap/SitemapService";
 import type {
   AuditFailure,
   AuditPageResult,
   AuditSummary,
+  DeviceAuditResult,
   RunAuditOptions,
 } from "../../types/audit";
+import type { DeviceName } from "../../types/device";
 import { formatTimestamp } from "../../utils/timestamp";
-import { uniqueSlug, urlToSlug } from "../../utils/url-slug";
+import { deviceSlug, uniqueSlug, urlToSlug } from "../../utils/url-slug";
 import { SummaryBuilder } from "./SummaryBuilder";
 
 export class AuditOrchestrator {
@@ -18,11 +21,15 @@ export class AuditOrchestrator {
     private readonly lighthouseAuditor: LighthouseAuditor,
     private readonly reportWriter: IReportWriter,
     private readonly summaryBuilder: SummaryBuilder,
-    private readonly repository: IAuditRunRepository
+    private readonly repository: IAuditRunRepository,
+    private readonly deviceProfileFactory: DeviceProfileFactory,
+    private readonly defaultDevices: DeviceName[]
   ) {}
 
   async run(options: RunAuditOptions): Promise<AuditSummary> {
     const urls = await this.resolveUrls(options);
+    const devices = options.devices ?? this.defaultDevices;
+    const profiles = this.deviceProfileFactory.resolve(devices);
     const startedAt = new Date();
     const runId = options.runId ?? `run-${formatTimestamp(startedAt)}`;
     const startedAtIso = startedAt.toISOString();
@@ -33,35 +40,44 @@ export class AuditOrchestrator {
         status: "running",
         startedAt: startedAtIso,
         sitemap: options.sitemapUrl,
+        devices,
       });
     }
 
     const runDir = this.repository.getRunDir(runId);
     const usedSlugs = new Set<string>();
-    const pages: AuditPageResult[] = [];
+    const pagesByUrl = new Map<string, AuditPageResult>();
     const failures: AuditFailure[] = [];
 
     for (const url of urls) {
-      const slug = uniqueSlug(urlToSlug(url), usedSlugs);
+      const baseSlug = uniqueSlug(urlToSlug(url), usedSlugs);
 
-      try {
-        const result = await this.lighthouseAuditor.audit(url);
-        const reports = await this.reportWriter.writeReports(runDir, result, slug);
+      for (const profile of profiles) {
+        const device = profile.getName();
+        const slug = deviceSlug(baseSlug, device);
 
-        pages.push({
-          url,
-          slug: reports.slug,
-          status: "success",
-          scores: result.scores,
-          webVitals: result.webVitals,
-          reportPaths: {
-            html: `${reports.slug}.html`,
-            json: `${reports.slug}.json`,
-          },
-        });
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : String(error);
-        failures.push({ url, slug, error: message });
+        try {
+          const result = await this.lighthouseAuditor.audit(url, profile);
+          const reports = await this.reportWriter.writeReports(runDir, result, slug);
+          const deviceResult: DeviceAuditResult = {
+            device,
+            slug: reports.slug,
+            status: "success",
+            scores: result.scores,
+            webVitals: result.webVitals,
+            reportPaths: {
+              html: `${reports.slug}.html`,
+              json: `${reports.slug}.json`,
+            },
+          };
+
+          const page = pagesByUrl.get(url) ?? { url, devices: {} };
+          page.devices[device] = deviceResult;
+          pagesByUrl.set(url, page);
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : String(error);
+          failures.push({ url, device, slug, error: message });
+        }
       }
     }
 
@@ -70,7 +86,8 @@ export class AuditOrchestrator {
       startedAt: startedAtIso,
       completedAt: new Date().toISOString(),
       sitemap: options.sitemapUrl,
-      pages,
+      devices,
+      pages: [...pagesByUrl.values()],
       failures,
     });
 

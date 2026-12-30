@@ -41,7 +41,14 @@ Or set a default test URL in `.env`:
 AUDIT_TEST_URL=https://example.com
 ```
 
-Reports are written to `reports/manual-<timestamp>/` as paired `.html` and `.json` files.
+By default the audit uses the **mobile** Lighthouse profile. Pass `--devices` to also run desktop and/or tablet:
+
+```bash
+npm run audit:url -- https://example.com --devices=mobile,desktop,tablet
+npm run audit:url -- https://example.com --device=desktop
+```
+
+Reports are written to `reports/manual-<timestamp>/` as paired `.html` and `.json` files named `{slug}-{device}` (for example `homepage-mobile.html`).
 
 ## Parse a sitemap
 
@@ -69,10 +76,16 @@ The CLI prints the URL count and the first 10 URLs. `MAX_PAGES` (default `100`) 
 
 ## Run a multi-URL audit
 
-Audit pages from a sitemap (sequential, one page at a time):
+Audit pages from a sitemap (sequential, one page and device at a time):
 
 ```bash
 npm run audit -- --sitemap=https://example.com/sitemap.xml
+```
+
+The default device is `mobile`. To audit every page on more than one profile:
+
+```bash
+npm run audit -- --sitemap=https://example.com/sitemap.xml --devices=mobile,desktop,tablet
 ```
 
 Or pass an explicit URL list:
@@ -87,6 +100,7 @@ Optional flags (sitemap mode):
 npm run audit -- --sitemap=https://example.com/sitemap.xml --max-pages=5
 npm run audit -- --sitemap=https://example.com/sitemap.xml --include=/blog/*
 npm run audit -- --sitemap=https://example.com/sitemap.xml --exclude=*.pdf
+npm run audit -- --sitemap=https://example.com/sitemap.xml --devices=desktop,tablet
 ```
 
 If `--sitemap` is omitted, `SITEMAP_URL` from `.env` is used when `--urls` is also omitted.
@@ -94,10 +108,10 @@ If `--sitemap` is omitted, `SITEMAP_URL` from `.env` is used when `--urls` is al
 Each run writes to `reports/run-<YYYYMMDD-HHmmss>/`:
 
 - `meta.json` — written at start (`status: running`)
-- paired `.html` / `.json` reports per successful page
-- `summary.json` — aggregate scores, pages, and failures
+- paired `.html` / `.json` reports per successful page and device (`homepage-mobile.html`, `homepage-desktop.html`)
+- `summary.json` — aggregate scores, per-device averages, pages, and failures
 
-Failed page audits are recorded and the run continues. Use `MAX_PAGES` / `--max-pages` to keep test runs short.
+Failed page or device audits are recorded and the run continues. Use `MAX_PAGES` / `--max-pages` to keep test runs short. A three-device run takes about three times as long as a mobile-only run.
 
 ## Start an audit via API
 
@@ -106,7 +120,7 @@ With the server running (`npm run dev` or `npm start`):
 ```bash
 curl -X POST http://localhost:3000/audit \
   -H "Content-Type: application/json" \
-  -d '{"sitemap":"https://example.com/sitemap.xml","maxPages":5}'
+  -d '{"sitemap":"https://example.com/sitemap.xml","maxPages":5,"devices":["mobile","desktop","tablet"]}'
 ```
 
 Returns immediately with a run id while the audit continues in the background:
@@ -119,7 +133,7 @@ Returns immediately with a run id while the audit continues in the background:
 }
 ```
 
-Optional body fields: `maxPages`, `filters.include`, `filters.exclude`. Invalid or missing `sitemap` returns `400`.
+Optional body fields: `maxPages`, `devices`, `filters.include`, `filters.exclude`. `devices` is an array of `mobile`, `desktop`, and/or `tablet`. If omitted, `AUDIT_DEVICES` is used (default `mobile`). Invalid or missing `sitemap`, or an unknown device name, returns `400`.
 
 `meta.json` under `reports/<runId>/` starts as `running` and is updated to `completed`, `completed_with_errors`, or `failed` when the background job finishes.
 
@@ -189,6 +203,7 @@ npm run lint
 | `SITEMAP_URL` | — | Default sitemap URL for `npm run parse:sitemap` / `npm run audit` when no CLI argument / `--sitemap` is passed |
 | `SITEMAP_FETCH_TIMEOUT_MS` | `30000` | HTTP timeout when fetching sitemap XML |
 | `MAX_PAGES` | `100` | Maximum page URLs to return from sitemap discovery |
+| `AUDIT_DEVICES` | `mobile` | Comma-separated Lighthouse profiles: `mobile`, `desktop`, `tablet` |
 
 Copy `.env.example` to `.env` and adjust as needed.
 
@@ -224,7 +239,7 @@ server.ts / routes         ──┼──> ServiceFactory
 | **Factory** | `ServiceFactory` wires all services |
 | **SRP** | `ReportWriter`, `LighthouseResultMapper`, `SitemapFetcher`, `SitemapParser`, `SummaryBuilder` |
 | **Facade** | `SitemapService` coordinates fetch/parse/filter; `AuditOrchestrator` coordinates multi-URL audits |
-| **Strategy** | `GlobUrlFilter`, `MaxPagesFilter` implement `UrlFilterStrategy` |
+| **Strategy** | `GlobUrlFilter`, `MaxPagesFilter` implement `UrlFilterStrategy`; `MobileProfile`, `DesktopProfile`, `TabletProfile` implement `IDeviceProfile` |
 | **Repository** | `FileSystemAuditRunRepository` persists `meta.json` / `summary.json` |
 | **Command** | `StartAuditCommand` starts async audit jobs from the API |
 
@@ -252,4 +267,4 @@ tests/                Fixture-based tests
 
 ## Current status
 
-**Phase 6 (in progress)** — Express API (`POST /audit` async start; Issues #12/#13 pending)
+**Phase 6 (in progress)** — Express API (`POST /audit` async start; Issues #12/#13 pending). Device profiles for mobile, desktop, and tablet are available via `--devices` / `AUDIT_DEVICES`.

@@ -1,12 +1,15 @@
 import type { IAuditRunRepository } from "../../core/interfaces/IAuditRunRepository";
 import type { RunAuditOptions } from "../../types/audit";
+import type { DeviceName } from "../../types/device";
 import { formatTimestamp } from "../../utils/timestamp";
+import { DeviceProfileFactory } from "../lighthouse/devices/DeviceProfileFactory";
 import { AuditOrchestrator } from "./AuditOrchestrator";
 import { RunRegistry } from "./RunRegistry";
 
 export interface StartAuditInput {
   sitemap: string;
   maxPages?: number;
+  devices?: string[];
   filters?: {
     include?: string[];
     exclude?: string[];
@@ -30,12 +33,15 @@ export class StartAuditCommand {
   constructor(
     private readonly orchestrator: AuditOrchestrator,
     private readonly registry: RunRegistry,
-    private readonly repository: IAuditRunRepository
+    private readonly repository: IAuditRunRepository,
+    private readonly deviceProfileFactory: DeviceProfileFactory,
+    private readonly defaultDevices: DeviceName[]
   ) {}
 
   async execute(input: StartAuditInput): Promise<StartAuditResult> {
     const sitemapUrl = this.validateSitemap(input.sitemap);
     const maxPages = this.validateMaxPages(input.maxPages);
+    const devices = this.validateDevices(input.devices);
 
     const startedAt = new Date();
     const runId = `run-${formatTimestamp(startedAt)}`;
@@ -46,6 +52,7 @@ export class StartAuditCommand {
       status: "running" as const,
       startedAt: startedAtIso,
       sitemap: sitemapUrl,
+      devices,
     };
 
     await this.repository.createRun(runId, meta);
@@ -55,6 +62,7 @@ export class StartAuditCommand {
       runId,
       sitemapUrl,
       maxPages,
+      devices,
       include: input.filters?.include,
       exclude: input.filters?.exclude,
     };
@@ -128,5 +136,14 @@ export class StartAuditCommand {
     }
 
     return maxPages;
+  }
+
+  private validateDevices(devices: string[] | undefined): DeviceName[] {
+    try {
+      return this.deviceProfileFactory.parse(devices, this.defaultDevices);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new StartAuditValidationError(message);
+    }
   }
 }
