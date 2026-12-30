@@ -12,19 +12,26 @@ import {
 import { BrowserManager } from "../services/browser/BrowserManager";
 import { LighthouseAuditor } from "../services/lighthouse/LighthouseAuditor";
 import { ReportWriter } from "../services/lighthouse/ReportWriter";
+import { DeviceProfileFactory } from "../services/lighthouse/devices/DeviceProfileFactory";
 import {
   SitemapFetcher,
   SitemapParser,
   SitemapService,
 } from "../services/sitemap";
 import type { AuditSummary, RunAuditOptions } from "../types/audit";
+import type { DeviceName } from "../types/device";
 import type { LighthouseResult } from "../types/lighthouse";
 import type { SitemapDiscoverOptions } from "../types/sitemap";
+import { deviceSlug, urlToSlug } from "../utils/url-slug";
 import { formatTimestamp } from "../utils/timestamp";
 
-export interface AuditUrlResult {
+export interface AuditUrlDeviceResult {
   result: LighthouseResult;
   reports: WrittenAuditReports;
+}
+
+export interface AuditUrlResult {
+  results: AuditUrlDeviceResult[];
   outputDir: string;
 }
 
@@ -32,6 +39,7 @@ export class ServiceFactory {
   private browserManager?: BrowserManager;
   private lighthouseAuditor?: LighthouseAuditor;
   private reportWriter?: ReportWriter;
+  private deviceProfileFactory?: DeviceProfileFactory;
   private sitemapFetcher?: SitemapFetcher;
   private sitemapParser?: SitemapParser;
   private sitemapService?: SitemapService;
@@ -60,6 +68,14 @@ export class ServiceFactory {
     return this.browserManager;
   }
 
+  getDeviceProfileFactory(): DeviceProfileFactory {
+    if (!this.deviceProfileFactory) {
+      this.deviceProfileFactory = new DeviceProfileFactory();
+    }
+
+    return this.deviceProfileFactory;
+  }
+
   getLighthouseAuditor(): LighthouseAuditor {
     if (!this.lighthouseAuditor) {
       this.lighthouseAuditor = new LighthouseAuditor(this.getBrowserManager());
@@ -76,16 +92,27 @@ export class ServiceFactory {
     return this.reportWriter;
   }
 
-  async auditUrl(url: string): Promise<AuditUrlResult> {
+  async auditUrl(url: string, devices?: DeviceName[]): Promise<AuditUrlResult> {
     const outputDir = path.join(
       this.config.reportsDir,
       `manual-${formatTimestamp(new Date())}`
     );
+    const resolvedDevices = devices ?? this.config.auditDevices;
+    const profiles = this.getDeviceProfileFactory().resolve(resolvedDevices);
+    const results: AuditUrlDeviceResult[] = [];
+    const baseSlug = urlToSlug(url);
 
-    const result = await this.getLighthouseAuditor().audit(url);
-    const reports = await this.getReportWriter().writeReports(outputDir, result);
+    for (const profile of profiles) {
+      const result = await this.getLighthouseAuditor().audit(url, profile);
+      const reports = await this.getReportWriter().writeReports(
+        outputDir,
+        result,
+        deviceSlug(baseSlug, profile.getName())
+      );
+      results.push({ result, reports });
+    }
 
-    return { result, reports, outputDir };
+    return { results, outputDir };
   }
 
   getSitemapFetcher(): SitemapFetcher {
@@ -146,7 +173,9 @@ export class ServiceFactory {
         this.getLighthouseAuditor(),
         this.getReportWriter(),
         this.getSummaryBuilder(),
-        this.getAuditRunRepository()
+        this.getAuditRunRepository(),
+        this.getDeviceProfileFactory(),
+        this.config.auditDevices
       );
     }
 
@@ -154,7 +183,14 @@ export class ServiceFactory {
   }
 
   async runAudit(options: RunAuditOptions): Promise<AuditSummary> {
-    return this.getAuditOrchestrator().run(options);
+    const devices =
+      options.devices ??
+      this.getDeviceProfileFactory().parse(undefined, this.config.auditDevices);
+
+    return this.getAuditOrchestrator().run({
+      ...options,
+      devices,
+    });
   }
 
   getRunRegistry(): RunRegistry {
@@ -170,7 +206,9 @@ export class ServiceFactory {
       this.startAuditCommand = new StartAuditCommand(
         this.getAuditOrchestrator(),
         this.getRunRegistry(),
-        this.getAuditRunRepository()
+        this.getAuditRunRepository(),
+        this.getDeviceProfileFactory(),
+        this.config.auditDevices
       );
     }
 

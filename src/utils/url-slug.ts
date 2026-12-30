@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import type { DeviceName } from "../types/device";
 
 export function urlToSlug(url: string): string {
   try {
@@ -25,6 +26,10 @@ export function urlToSlug(url: string): string {
 
 function shortHash(value: string): string {
   return createHash("sha1").update(value).digest("hex").slice(0, 6);
+}
+
+export function deviceSlug(base: string, device: DeviceName): string {
+  return `${base}-${device}`;
 }
 
 export function uniqueSlug(base: string, used: Set<string>): string {

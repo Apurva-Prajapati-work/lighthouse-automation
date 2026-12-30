@@ -1,3 +1,4 @@
+import type { DeviceName } from "./device";
 import type { CategoryScores, WebVitals } from "./lighthouse";
 
 export type AuditRunStatus =
@@ -12,11 +13,12 @@ export interface AuditRunMeta {
   startedAt: string;
   completedAt?: string;
   sitemap?: string;
+  devices?: DeviceName[];
   error?: string;
 }
 
-export interface AuditPageResult {
-  url: string;
+export interface DeviceAuditResult {
+  device: DeviceName;
   slug: string;
   status: "success";
   scores: CategoryScores;
@@ -27,10 +29,23 @@ export interface AuditPageResult {
   };
 }
 
+export interface AuditPageResult {
+  url: string;
+  devices: Partial<Record<DeviceName, DeviceAuditResult>>;
+}
+
 export interface AuditFailure {
   url: string;
+  device: DeviceName;
   slug: string;
   error: string;
+}
+
+export interface DeviceAverages {
+  performance: number;
+  accessibility: number;
+  seo: number;
+  bestPractices: number;
 }
 
 export interface AuditSummary {
@@ -39,12 +54,16 @@ export interface AuditSummary {
   startedAt: string;
   completedAt: string;
   sitemap?: string;
+  devices: DeviceName[];
   pagesTested: number;
   pagesFailed: number;
+  auditsTested: number;
+  auditsFailed: number;
   averagePerformance: number;
   averageAccessibility: number;
   averageSEO: number;
   averageBestPractices: number;
+  averages: Partial<Record<DeviceName, DeviceAverages>>;
   pages: AuditPageResult[];
   failures: AuditFailure[];
 }
@@ -56,6 +75,7 @@ export interface RunAuditOptions {
   maxPages?: number;
   include?: string[];
   exclude?: string[];
+  devices?: DeviceName[];
 }
 
 export interface SummaryBuilderInput {
@@ -63,6 +83,7 @@ export interface SummaryBuilderInput {
   startedAt: string;
   completedAt: string;
   sitemap?: string;
+  devices: DeviceName[];
   pages: AuditPageResult[];
   failures: AuditFailure[];
 }

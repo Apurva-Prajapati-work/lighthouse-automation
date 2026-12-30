@@ -1,6 +1,8 @@
 import path from "path";
 import { ServiceFactory } from "../factories/ServiceFactory";
-import type { RunAuditOptions } from "../types/audit";
+import { DeviceProfileFactory } from "../services/lighthouse/devices/DeviceProfileFactory";
+import type { DeviceAverages, RunAuditOptions } from "../types/audit";
+import type { DeviceName } from "../types/device";
 
 function parseFlagValue(arg: string, prefix: string): string | undefined {
   if (arg.startsWith(`${prefix}=`)) {
@@ -23,6 +25,7 @@ function parseCliArgs(argv: string[]): RunAuditOptions {
   let sitemapUrl: string | undefined;
   let urls: string[] | undefined;
   let maxPages: number | undefined;
+  let devicesValue: string | undefined;
 
   for (const arg of argv) {
     const sitemapValue = parseFlagValue(arg, "--sitemap");
@@ -43,6 +46,20 @@ function parseCliArgs(argv: string[]): RunAuditOptions {
 
     if (maxPagesValue !== undefined) {
       maxPages = Number(maxPagesValue);
+      continue;
+    }
+
+    const devicesFlag = parseFlagValue(arg, "--devices");
+
+    if (devicesFlag !== undefined) {
+      devicesValue = devicesFlag;
+      continue;
+    }
+
+    const deviceFlag = parseFlagValue(arg, "--device");
+
+    if (deviceFlag !== undefined) {
+      devicesValue = deviceFlag;
       continue;
     }
 
@@ -83,13 +100,23 @@ function parseCliArgs(argv: string[]): RunAuditOptions {
     throw new Error(`Invalid --max-pages value: ${maxPages}. Must be a positive integer.`);
   }
 
+  const devices =
+    devicesValue !== undefined
+      ? new DeviceProfileFactory().parse(devicesValue, ["mobile"])
+      : undefined;
+
   return {
     sitemapUrl,
     urls,
     maxPages,
+    devices,
     include: include.length > 0 ? include : undefined,
     exclude: exclude.length > 0 ? exclude : undefined,
   };
+}
+
+function formatAverages(label: string, averages: DeviceAverages): string {
+  return `[audit] averages (${label}) — performance: ${averages.performance}, accessibility: ${averages.accessibility}, seo: ${averages.seo}, best-practices: ${averages.bestPractices}`;
 }
 
 async function main(): Promise<void> {
@@ -111,10 +138,22 @@ async function main(): Promise<void> {
 
     console.log(`[audit] status: ${summary.status}`);
     console.log(`[audit] runId: ${summary.runId}`);
+    console.log(`[audit] devices: ${summary.devices.join(", ")}`);
     console.log(`[audit] pages tested: ${summary.pagesTested}`);
     console.log(`[audit] pages failed: ${summary.pagesFailed}`);
+    console.log(`[audit] audits tested: ${summary.auditsTested}`);
+    console.log(`[audit] audits failed: ${summary.auditsFailed}`);
+
+    for (const device of summary.devices) {
+      const averages = summary.averages[device as DeviceName];
+
+      if (averages) {
+        console.log(formatAverages(device, averages));
+      }
+    }
+
     console.log(
-      `[audit] averages — performance: ${summary.averagePerformance}, accessibility: ${summary.averageAccessibility}, seo: ${summary.averageSEO}, best-practices: ${summary.averageBestPractices}`
+      `[audit] averages (all) — performance: ${summary.averagePerformance}, accessibility: ${summary.averageAccessibility}, seo: ${summary.averageSEO}, best-practices: ${summary.averageBestPractices}`
     );
     console.log(`[audit] summary: ${summaryPath}`);
   } finally {

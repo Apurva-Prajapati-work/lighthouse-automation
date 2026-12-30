@@ -1,10 +1,13 @@
 import fs from "fs";
 import path from "path";
 import dotenv from "dotenv";
+import { DeviceProfileFactory } from "../services/lighthouse/devices/DeviceProfileFactory";
+import type { DeviceName } from "../types/device";
 
 dotenv.config();
 
 const LOG_LEVELS = ["debug", "info", "warn", "error"] as const;
+const deviceProfileFactory = new DeviceProfileFactory();
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
@@ -16,6 +19,7 @@ export interface EnvConfig {
   cdpPort: number;
   sitemapFetchTimeoutMs: number;
   maxPages: number;
+  auditDevices: DeviceName[];
 }
 
 function parsePort(value: string | undefined, fallback: number): number {
@@ -85,5 +89,6 @@ export function loadEnvConfig(): EnvConfig {
       "SITEMAP_FETCH_TIMEOUT_MS"
     ),
     maxPages: parsePositiveInt(process.env.MAX_PAGES, 100, "MAX_PAGES"),
+    auditDevices: deviceProfileFactory.parse(process.env.AUDIT_DEVICES, ["mobile"]),
   };
 }

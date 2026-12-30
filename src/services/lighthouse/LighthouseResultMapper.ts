@@ -1,3 +1,4 @@
+import type { DeviceName } from "../../types/device";
 import type { CategoryScores, LighthouseResult, WebVitals } from "../../types/lighthouse";
 
 interface LighthouseAudit {
@@ -42,9 +43,15 @@ export class LighthouseResultMapper {
     }
   }
 
-  map(lhr: LighthouseReport, auditUrl: string, rawLhr: Record<string, unknown>): LighthouseResult {
+  map(
+    lhr: LighthouseReport,
+    auditUrl: string,
+    rawLhr: Record<string, unknown>,
+    device: DeviceName
+  ): LighthouseResult {
     return {
       url: lhr.finalUrl ?? lhr.requestedUrl ?? auditUrl,
+      device,
       timestamp: new Date().toISOString(),
       scores: this.extractScores(lhr),
       webVitals: this.extractWebVitals(lhr),

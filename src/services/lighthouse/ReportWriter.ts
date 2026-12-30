@@ -18,6 +18,7 @@ export class ReportWriter implements IReportWriter {
 
     const jsonPayload = {
       url: result.url,
+      device: result.device,
       timestamp: result.timestamp,
       scores: result.scores,
       webVitals: result.webVitals,
